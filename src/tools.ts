@@ -113,13 +113,13 @@ paintTool('brush', 'Brush', 'B', 'brush', false); paintTool('pencil', 'Pencil', 
 // ---------- retouch ----------
 const RT_OPTS: OptDef[] = [R('size', 'Size', 4, 500, 60), R('hardness', 'Hardness', 0, 1, 0.4, 0.01), R('strength', 'Strength', 0.02, 1, 0.5, 0.01), R('spacing', 'Spacing', 0.05, 1, 0.15, 0.01)]
 let rt: Retouch | null = null, cloneSrc: [number, number] | null = null, cloneOff: [number, number] | null = null, firstDown: [number, number] | null = null
-const rtOpts = (): RetouchOpts => ({ size: opt('retouch', 'size'), hardness: opt('retouch', 'hardness'), strength: opt('retouch', 'strength'), spacing: opt('retouch', 'spacing'), range: opt('retouch', 'range') ?? 'mid', sponge: opt('retouch', 'sponge') ?? 'saturate', liq: opt('liquify', 'mode') ?? 'push', srcX: 0, srcY: 0 })
+const rtOpts = (id = app.tool): RetouchOpts => ({ size: opt(id, 'size'), hardness: opt(id, 'hardness'), strength: opt(id, 'strength'), spacing: opt(id, 'spacing'), range: opt(id, 'range') ?? 'mid', sponge: opt(id, 'sponge') ?? 'saturate', liq: opt('liquify', 'mode') ?? 'push', srcX: 0, srcY: 0 })
 const retouch = (id: RetouchKind, label: string, key: string, icon: string, extra: OptDef[] = [], hint = 'Drag over the area.') => reg({ ns: id === 'liquify' ? 'retouch' : 'retouch', id, label, key, group: 'Retouch', icon, hint, opts: [...extra, ...RT_OPTS],
   down(p) {
     if ((id === 'clone' || id === 'heal') && p.alt) { cloneSrc = [p.x, p.y]; cloneOff = null; toast('Source set. Now paint where you want the copy.'); redraw(); return }
     if ((id === 'clone' || id === 'heal') && !cloneSrc) { toast('Alt-click (or long-press the Source button) to pick what to copy from first.'); return }
     const t = target(); if (!t || t.mask) return; if (id === 'clone' || id === 'heal') { if (!cloneOff) cloneOff = [cloneSrc![0] - p.x, cloneSrc![1] - p.y]; firstDown = [p.x, p.y] }
-    rt = new Retouch(t, id, rtOpts(), app.doc.sel, cloneOff); rt.to(p.x, p.y); app.doc.touch(t.l); invalidate()
+    rt = new Retouch(t, id, rtOpts(id), app.doc.sel, cloneOff); rt.to(p.x, p.y); app.doc.touch(t.l); invalidate()
   },
   move(p) { if (!rt) return; rt.to(p.x, p.y); app.doc.touch(rt.t.l); invalidate() },
   up() { if (!rt) return; rt = null; commit(label) }, overlay(g) { if ((id === 'clone' || id === 'heal') && cloneSrc) { const [sx, sy] = toScreen(cloneSrc[0], cloneSrc[1]); g.strokeStyle = '#22c55e'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, 10, 0, 7); g.moveTo(sx - 14, sy); g.lineTo(sx + 14, sy); g.moveTo(sx, sy - 14); g.lineTo(sx, sy + 14); g.stroke() } } })
@@ -182,7 +182,7 @@ const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
 const hpos = (r: { x: number; y: number; w: number; h: number }, h: string): [number, number] => [r.x + (h.includes('w') ? 0 : h.includes('e') ? r.w : r.w / 2), r.y + (h.includes('n') ? 0 : h.includes('s') ? r.h : r.h / 2)]
 reg({ id: 'crop', label: 'Crop', key: 'C', group: 'Basic', icon: 'crop', hint: 'Drag the box, then press Enter or tap the tick.', opts: [S('aspect', 'Ratio', 'free', ASPECTS), R('angle', 'Straighten', -45, 45, 0, 0.1), C('thirds', 'Grid', true)],
   activate() { crop.r = { x: 0, y: 0, w: app.doc.w, h: app.doc.h }; redraw() }, deactivate() { crop.r = null },
-  down(p) { const r = crop.r; if (!r) return; const tol = 16 / app.zoom; crop.mode = ''; for (const h of HANDLES) { const [hx, hy] = hpos(r, h); if (Math.hypot(hx - p.x, hy - p.y) < tol * (p.touch ? 1.8 : 1)) crop.mode = h } if (!crop.mode) { if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) crop.mode = 'move'; else { crop.mode = 'new'; crop.r = { x: p.x, y: p.y, w: 1, h: 1 } } } crop.start = { x: p.x, y: p.y, r: { ...crop.r! } } },
+  down(p) { const r = crop.r; if (!r) return; const tol = 16 / app.zoom; crop.mode = ''; for (const h of HANDLES) { const [hx, hy] = hpos(r, h); if (Math.hypot(hx - p.x, hy - p.y) < tol * (p.touch ? 1.8 : 1)) crop.mode = h } if (!crop.mode) { const whole = r.x === 0 && r.y === 0 && r.w === app.doc.w && r.h === app.doc.h; if (!whole && p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) crop.mode = 'move'; else { crop.mode = 'new'; crop.r = { x: p.x, y: p.y, w: 1, h: 1 } } } crop.start = { x: p.x, y: p.y, r: { ...crop.r! } } },
   move(p) {
     const r = crop.r, s = crop.start; if (!r || !s || !crop.mode) return; const dx = p.x - s.x, dy = p.y - s.y, o = s.r as typeof r, ar = aspect(), m = crop.mode
     if (m === 'move') { r.x = o.x + dx; r.y = o.y + dy } else if (m === 'new') { r.x = Math.min(s.x, p.x); r.y = Math.min(s.y, p.y); r.w = Math.abs(p.x - s.x); r.h = ar ? r.w / ar : Math.abs(p.y - s.y); if (ar && p.y < s.y) r.y = s.y - r.h }
