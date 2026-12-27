@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MeePic">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd86b"/><stop offset="1" stop-color="#ff7a59"/></linearGradient>
+    <clipPath id="c"><rect x="96" y="112" width="320" height="288" rx="36"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#g)"/>
+  <rect x="96" y="112" width="320" height="288" rx="36" fill="#fff"/>
+  <g clip-path="url(#c)"><rect x="96" y="112" width="320" height="288" fill="#e8efff"/><circle cx="340" cy="190" r="34" fill="url(#s)"/><path d="M96 400V300l86-96 74 80 54-52 106 100v68z" fill="#2563eb"/><path d="M96 400v-62l70-60 60 62 36-34 54 48v46z" fill="#7c3aed" opacity=".85"/></g>
+  <circle cx="392" cy="392" r="58" fill="#22c55e" stroke="#fff" stroke-width="14"/><path d="M367 392l18 18 34-40" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

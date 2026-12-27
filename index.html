@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>MeePic: Free Online Photo Editor with Layers, Filters and Retouching</title>
+<meta name="description" content="Free photo editor in your browser or on your phone. Layers, masks, curves, 30+ filters, retouching, text, shapes, PSD files and Google Drive. No watermark, nothing uploaded.">
+<link rel="canonical" href="https://meepic.meeket.in/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0a0f1e">
+<meta property="og:type" content="website"><meta property="og:site_name" content="MeePic"><meta property="og:title" content="MeePic: Free Online Photo Editor"><meta property="og:description" content="Layers, masks, curves, filters, retouching, text and PSD files. Free, private, works on phones."><meta property="og:url" content="https://meepic.meeket.in/"><meta property="og:image" content="https://meepic.meeket.in/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<script>try{var t=localStorage.getItem("meepic-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=t;var a=localStorage.getItem("meepic-accent");if(a)document.documentElement.dataset.accent=a}catch(e){}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MeePic","url":"https://meepic.meeket.in/","applicationCategory":"MultimediaApplication","operatingSystem":"Any, in a web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Free online photo editor with layers, masks, curves, filters, retouching, text, shapes, PSD import and export, and Google Drive saving."}</script>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-view="home">
+<div id="splash" aria-hidden="true"><div class="sp"><div class="rings"><i></i><i></i><i></i></div><img src="/logo.svg" width="96" height="96" alt=""><b>MeePic</b><span>Photo editor</span><div class="bar"><u></u></div></div></div>
+
+<div id="homeView">
+  <header class="hnav"><a class="brand" href="/"><img src="/logo.svg" width="30" height="30" alt=""><span>MeePic</span></a><span class="grow"></span>
+    <a class="btn" href="/account" id="acct" data-acct>Sign in</a><button class="ib" id="themeH" aria-label="Switch light and dark"></button><button class="btn pri" id="openEd">Open editor</button></header>
+  <section class="hero"><div class="hcopy"><span class="pill">Free · no sign-up needed · no watermark · works on phones</span><h1>A photo editor that <em>fits in your pocket</em></h1><p>Layers, masks, curves, 30+ filters, retouching, text and shapes, PSD files and Google Drive. Everything runs on your device, so your pictures never leave it.</p>
+    <div class="cta"><button class="btn pri big" id="heroOpen">Open a photo</button><button class="btn big" id="heroNew">New blank picture</button><button class="btn big" id="heroCam">Take a photo</button></div><p class="hint">or drop pictures anywhere on this page, or paste one</p></div>
+    <div class="hdemo"><div class="mock"><div class="mbar"><i></i><i></i><i></i></div><div class="mbody"><div class="mt"></div><div class="mc"><div class="sun"></div><div class="hill a"></div><div class="hill b"></div></div><div class="mp"><b></b><b></b><b></b><b></b></div></div></div></div></section>
+  <section class="recent" id="recentSec" hidden><h2>Continue where you left off</h2><div class="rgrid" id="recent"></div><p class="hint">These are kept only in this browser. Sign in to also keep them in Google Drive.</p></section>
+  <section class="feat"><h2>Everything you expect, and more</h2><div class="fgrid">
+    <div><b>Layers and masks</b><span>Groups, clipping masks, 25 blend modes, layer styles (shadow, glow, stroke, bevel) and non-destructive adjustment layers.</span></div>
+    <div><b>Real retouching</b><span>Healing, clone, spot heal, liquify, dodge and burn, smudge, red eye, and filling from surroundings to remove objects.</span></div>
+    <div><b>Colour control</b><span>Curves, levels, selective colour, split toning, colour lookup (.cube), histogram and one-tap looks.</span></div>
+    <div><b>Selections</b><span>Marquee, lasso, polygon, magic wand, quick selection, select subject, feather, expand and refine.</span></div>
+    <div><b>Open anything, save anywhere</b><span>PNG, JPEG, WebP, SVG, PSD with layers, your own .meepic. Export to PDF, ICO, BMP, SVG, PSD and Google Drive.</span></div>
+    <div><b>Made for phones too</b><span>Pinch to zoom, two-finger pan, big touch targets, camera import and the share sheet.</span></div></div></section>
+  <footer class="hfoot"><div class="apps"><b>More MeeBuilds Applications</b><ul id="appsList"></ul></div><p>Developed by <a href="https://linkedin.com/in/meeketank" rel="noopener">Meeket Tank</a> · <a href="https://meeket.in" rel="noopener">meeket.in</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="mailto:meepic@meeket.in">meepic@meeket.in</a></p></footer>
+</div>
+
+<div id="editorView">
+  <header class="top">
+    <a class="brand" href="#" id="brandBtn" aria-label="MeePic home"><img src="/logo.svg" width="26" height="26" alt=""><span>MeePic</span></a>
+    <nav class="menubar" id="menubar" aria-label="Menus"></nav>
+    <button class="ib menubtn" id="menuBtn" aria-label="Menu"></button>
+    <span class="grow"></span><span class="docname" id="docname"></span><span class="grow"></span>
+    <button class="ib" id="undoBtn" aria-label="Undo" title="Undo"></button><button class="ib" id="redoBtn" aria-label="Redo" title="Redo"></button>
+    <button class="btn sm zoomb" id="zoomBtn" aria-label="Zoom">100%</button>
+    <button class="ib" id="cmdBtn" aria-label="Search commands (Ctrl+K)" title="Search commands"></button>
+    <button class="ib" id="themeBtn" aria-label="Switch light and dark" title="Light / dark"></button>
+    <a class="ib" id="acctBtn" href="/account" aria-label="Account" title="Account"></a>
+    <button class="btn pri sm" id="exportBtn">Export</button>
+  </header>
+  <div class="optbar" id="optbar"></div>
+  <div class="work">
+    <aside id="toolbox" aria-label="Tools"></aside>
+    <main id="stage"><canvas id="view" tabindex="0" aria-label="Picture canvas"></canvas><div id="statusbar"><span id="pos"></span><span id="docsize"></span><span id="saveState"></span></div>
+      <div id="busy" hidden><div class="spin"></div><span id="busyMsg"></span></div></main>
+    <aside id="side"><div id="tabs" class="tabs"></div><div id="sidebody"></div></aside>
+  </div>
+  <button class="fab" id="sideBtn" aria-label="Layers and panels"></button>
+</div>
+<div id="modal"></div><div id="menu" role="menu"></div><div id="toast" role="status"></div><div id="palette"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

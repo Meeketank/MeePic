@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+/public/privacy.html
+/public/terms.html
+/public/sitemap.xml
+/public/robots.txt
+/public/manifest.webmanifest
