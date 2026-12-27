@@ -134,6 +134,29 @@ app.tools.get('liquify')!.ns = 'liquify'; app.tools.get('liquify')!.opts = [S('m
 export const setCloneSource = (x: number, y: number) => { cloneSrc = [x, y]; cloneOff = null }
 
 // ---------- red eye ----------
+// Patch: draw round the flaw, then drag the outline over clean texture. The flaw is replaced with that texture, matched to the old brightness.
+let patch: [number, number][] = [], patchPh: '' | 'draw' | 'drag' = '', patchStart: [number, number] = [0, 0], patchOff: [number, number] = [0, 0]
+const inPoly = (pt: [number, number][], x: number, y: number) => { let c = false; for (let i = 0, j = pt.length - 1; i < pt.length; j = i++) { const [xi, yi] = pt[i]!, [xj, yj] = pt[j]!; if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c } return c }
+export function applyPatch(poly: [number, number][], dx: number, dy: number): boolean {
+  const t = target(false); if (!t || t.mask) return false; const c = t.c, W = c.width, H = c.height, ox = t.l.x, oy = t.l.y
+  const pts = poly.map(([x, y]) => [x - ox, y - oy] as [number, number]), xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1])
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), x1 = Math.min(W, Math.ceil(Math.max(...xs))), y1 = Math.min(H, Math.ceil(Math.max(...ys))), w = x1 - x0, h = y1 - y0
+  if (w < 2 || h < 2) return false
+  const g = ctxOf(c), dst = g.getImageData(x0, y0, w, h), sx = Math.max(0, Math.min(W - w, Math.round(x0 + dx))), sy = Math.max(0, Math.min(H - h, Math.round(y0 + dy))), src = g.getImageData(sx, sy, w, h)
+  const m = mk(w, h), mg = ctxOf(m); mg.fillStyle = '#fff'; mg.beginPath(); pts.forEach(([x, y], i) => i ? mg.lineTo(x - x0, y - y0) : mg.moveTo(x - x0, y - y0)); mg.closePath(); mg.fill()
+  const fm = mk(w, h), fg = ctxOf(fm); fg.filter = 'blur(' + Math.max(1, Math.min(w, h) / 14) + 'px)'; fg.drawImage(m, 0, 0); const mask = fg.getImageData(0, 0, w, h).data
+  let ad = [0, 0, 0], as = [0, 0, 0], n = 0
+  for (let i = 0; i < w * h; i++) if (mask[i * 4 + 3]! > 8 && mask[i * 4 + 3]! < 140) { for (let k = 0; k < 3; k++) { ad[k]! += dst.data[i * 4 + k]!; as[k]! += src.data[i * 4 + k]! } n++ }
+  const dl = n ? ad.map((v, k) => (v - as[k]!) / n) : [0, 0, 0]
+  for (let i = 0; i < w * h; i++) { const a = mask[i * 4 + 3]! / 255; if (a <= 0) continue; for (let k = 0; k < 3; k++) { const v = src.data[i * 4 + k]! + dl[k]! * 0.9; dst.data[i * 4 + k] = dst.data[i * 4 + k]! * (1 - a) + Math.max(0, Math.min(255, v)) * a } dst.data[i * 4 + 3] = Math.max(dst.data[i * 4 + 3]!, src.data[i * 4 + 3]! * a) }
+  g.putImageData(dst, x0, y0); app.doc.touch(t.l); return true
+}
+reg({ id: 'patch', label: 'Patch', key: 'J', group: 'Retouch', icon: 'heal', hint: 'Draw round the flaw. Then drag the outline onto clean texture.', opts: [],
+  down(p) { if (patch.length > 2 && inPoly(patch, p.x, p.y)) { patchPh = 'drag'; patchStart = [p.x, p.y]; patchOff = [0, 0] } else { patchPh = 'draw'; patch = [[p.x, p.y]] } },
+  move(p) { if (patchPh === 'draw') patch.push([p.x, p.y]); else if (patchPh === 'drag') patchOff = [p.x - patchStart[0], p.y - patchStart[1]]; redraw() },
+  up() { if (patchPh === 'draw') { if (patch.length < 3) patch = [] } else if (patchPh === 'drag') { if (Math.hypot(patchOff[0], patchOff[1]) > 2 && applyPatch(patch, patchOff[0], patchOff[1])) { commit('Patch'); patch = [] } patchOff = [0, 0] } patchPh = ''; redraw(); invalidate() },
+  cancel() { patch = []; redraw() }, deactivate() { patch = [] },
+  overlay(g) { if (patch.length) { drawPath(g, patch.map(([x, y]) => [x + patchOff[0], y + patchOff[1]] as [number, number]), true); if (patchOff[0] || patchOff[1]) { g.setLineDash([5, 4]); drawPath(g, patch, true); g.setLineDash([]) } } } })
 reg({ id: 'redeye', label: 'Red Eye', key: 'Y', group: 'Retouch', icon: 'redeye', hint: 'Drag a box around the red eye.', opts: [],
   down(p) { drag = { x: p.x, y: p.y, x2: p.x, y2: p.y } }, move(p) { if (drag) { drag.x2 = p.x; drag.y2 = p.y; redraw() } },
   up() { if (!drag) return; const r = normRect(drag, false, false); drag = null; const t = target(); if (!t || t.mask) return; const x = Math.round(r.x - t.l.x), y = Math.round(r.y - t.l.y), w = Math.max(4, Math.round(r.w)), h = Math.max(4, Math.round(r.h)); redEye(t.c, Math.max(0, x), Math.max(0, y), Math.min(w, t.c.width - Math.max(0, x)), Math.min(h, t.c.height - Math.max(0, y))); app.doc.touch(t.l); commit('Red eye') },

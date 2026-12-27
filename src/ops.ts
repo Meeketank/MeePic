@@ -92,3 +92,33 @@ export function redEye(c: Cnv, x: number, y: number, w: number, h: number) {
 }
 export function hueShiftLum(c: Cnv, f: (h: number, s: number, l: number) => [number, number, number]) { const im = imgData(c), d = im.data; for (let i = 0; i < d.length; i += 4) { const [h, s, l] = rgb2hsl(d[i]!, d[i + 1]!, d[i + 2]!); const o = hsl2rgb(...f(h, s, l)); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2] } ctxOf(c).putImageData(im, 0, 0) }
 export { clone }
+
+/** Draw `c` into the quad `q` (corners TL, TR, BR, BL in the layer's own pixels; may leave the layer). True perspective, drawn as a fine mesh of small triangles. */
+export function warpQuad(c: Cnv, q: [number, number][]): { canvas: Cnv; dx: number; dy: number } {
+  const w = c.width, h = c.height, xs = q.map((p) => p[0]!), ys = q.map((p) => p[1]!)
+  const minX = Math.floor(Math.min(...xs)), minY = Math.floor(Math.min(...ys)), W = Math.max(1, Math.ceil(Math.max(...xs)) - minX), H = Math.max(1, Math.ceil(Math.max(...ys)) - minY)
+  const o = mk(W, H), g = ctxOf(o); g.imageSmoothingQuality = 'high'
+  // homography unit square -> quad (Heckbert)
+  const [x0, y0] = q[0]! as [number, number], [x1, y1] = q[1]! as [number, number], [x2, y2] = q[2]! as [number, number], [x3, y3] = q[3]! as [number, number]
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-9, gg = (sx * dy2 - dx2 * sy) / den, hh = (dx1 * sy - sx * dy1) / den
+  const A = x1 - x0 + gg * x1, B = x3 - x0 + hh * x3, C = x0, D = y1 - y0 + gg * y1, E = y3 - y0 + hh * y3, F = y0
+  const map = (u: number, v: number): [number, number] => { const z = gg * u + hh * v + 1; return [(A * u + B * v + C) / z - minX, (D * u + E * v + F) / z - minY] }
+  const N = 28
+  const tri = (s: number[][], d: number[][]) => {
+    const [[sx0, sy0], [sx1, sy1], [sx2, sy2]] = s as [number[], number[], number[]], [[tx0, ty0], [tx1, ty1], [tx2, ty2]] = d as [number[], number[], number[]]
+    const det = (sx0! - sx2!) * (sy1! - sy2!) - (sx1! - sx2!) * (sy0! - sy2!); if (Math.abs(det) < 1e-9) return
+    const a = ((tx0! - tx2!) * (sy1! - sy2!) - (tx1! - tx2!) * (sy0! - sy2!)) / det, b = ((tx1! - tx2!) * (sx0! - sx2!) - (tx0! - tx2!) * (sx1! - sx2!)) / det
+    const cc = ((ty0! - ty2!) * (sy1! - sy2!) - (ty1! - ty2!) * (sy0! - sy2!)) / det, dd = ((ty1! - ty2!) * (sx0! - sx2!) - (ty0! - ty2!) * (sx1! - sx2!)) / det
+    const e = tx2! - a * sx2! - b * sy2!, f = ty2! - cc * sx2! - dd * sy2!
+    const mx = (tx0! + tx1! + tx2!) / 3, my = (ty0! + ty1! + ty2!) / 3, grow = (px: number, py: number) => { const l = Math.hypot(px - mx, py - my) || 1; return [px + (px - mx) / l * 0.7, py + (py - my) / l * 0.7] }
+    g.save(); g.beginPath(); const p0 = grow(tx0!, ty0!), p1 = grow(tx1!, ty1!), p2 = grow(tx2!, ty2!); g.moveTo(p0[0]!, p0[1]!); g.lineTo(p1[0]!, p1[1]!); g.lineTo(p2[0]!, p2[1]!); g.closePath(); g.clip()
+    g.setTransform(a, cc, b, dd, e, f); g.drawImage(c, 0, 0); g.restore()
+  }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u0 = i / N, u1 = (i + 1) / N, v0 = j / N, v1 = (j + 1) / N
+    const S = [[u0 * w, v0 * h], [u1 * w, v0 * h], [u1 * w, v1 * h], [u0 * w, v1 * h]], Dm = [map(u0, v0), map(u1, v0), map(u1, v1), map(u0, v1)]
+    tri([S[0]!, S[1]!, S[2]!], [Dm[0]!, Dm[1]!, Dm[2]!]); tri([S[0]!, S[2]!, S[3]!], [Dm[0]!, Dm[2]!, Dm[3]!])
+  }
+  return { canvas: o, dx: minX, dy: minY }
+}

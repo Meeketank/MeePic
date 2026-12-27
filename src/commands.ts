@@ -3,7 +3,7 @@ import { app, commit, toast, invalidate, fit, zoomAt, fire, setDoc, opt } from '
 import { Doc, BLENDS, type Layer } from './doc'
 import { mk, ctxOf, clone, imgData, combineSel, selFeather, selGrow, selInvert, selSmooth, selBounds, newStyle, STYLE_DEFS, wandSelect, hex2rgb, defaultText, type Cnv, type LayerStyle } from './raster'
 import { applyAdjust, applyFilter, ADJUSTMENTS, FILTERS, parseCube, type Params, type Px } from './pixels'
-import { resample, trimTransparent, inpaint } from './ops'
+import { resample, trimTransparent, inpaint, warpQuad } from './ops'
 import { target, selectSubject, beginTransform, setXf, applyTransform, applyCrop, GRADS, gradStops } from './tools'
 import { dialog, busy, nextFrame, pickFiles, confirmBox, download, type Field, h, sheet } from './ui-kit'
 import { openAny, docFromImage, encode, EXT, pngBlob, type ExportOpts, writeMeePic } from './formats'
@@ -132,6 +132,17 @@ add('Edit', 'strokesel', 'Stroke selection…', () => { const d = doc(); if (!d.
 add('Edit', 'remove', 'Remove selected object (fill from surroundings)', async () => { const d = doc(); if (!d.sel) { toast('Select what to remove first (Lasso, Quick Selection or Brush on a selection).'); return } const t = target(); if (!t || t.mask) return; busy(true, 'Filling…'); await nextFrame(); try { const hole = mk(t.c.width, t.c.height); ctxOf(hole).drawImage(selGrow(d.sel, 3), -t.l.x, -t.l.y); const out = inpaint(t.c, hole); ctxOf(t.c).drawImage(out, 0, 0); d.touch(t.l); d.sel = null; commit('Remove object') } finally { busy(false) } })
 add('Edit', 'transform', 'Free transform…', () => { app.tool = 'transform'; fire('tool'); app.tools.get('transform')!.activate?.() }, 'Ctrl+T')
 const flipLayer = (axis: 'h' | 'v') => { const l = doc().cur; if (!l || l.kind === 'adjust' || l.kind === 'group') return; const d = doc(), c = d.own(l), o = mk(c.width, c.height), g = ctxOf(o); axis === 'h' ? (g.translate(c.width, 0), g.scale(-1, 1)) : (g.translate(0, c.height), g.scale(1, -1)); g.drawImage(c, 0, 0); l.canvas = o; d.rasterize(l); if (l.mask) l.mask = null; d.touch(l); commit('Flip layer') }
+export function perspectiveDialog() {
+  const d = doc(), l = d.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer first.'); return }
+  d.rasterize(l); const src = clone(d.own(l)), w = src.width, h = src.height
+  const mkq = (v: Record<string, number>): [number, number][] => [[w * v.tlx! / 100, h * v.tly! / 100], [w * (1 + v.trx! / 100), h * v.try! / 100], [w * (1 + v.brx! / 100), h * (1 + v.bry! / 100)], [w * v.blx! / 100, h * (1 + v.bly! / 100)]]
+  const R = (key: string, label: string) => ({ key, label, type: 'range' as const, min: -60, max: 60, step: 0.5, def: 0 })
+  const vals: Record<string, number> = { tlx: 0, tly: 0, trx: 0, try: 0, brx: 0, bry: 0, blx: 0, bly: 0 }
+  const show = (v: Record<string, number>) => { const r = warpQuad(src, mkq(v)); app.override = { id: l.id, canvas: r.canvas, x: l.x + r.dx, y: l.y + r.dy, w: r.canvas.width, h: r.canvas.height }; invalidate() }
+  dialog({ title: 'Perspective and distort', ok: 'Apply', vals, fields: [R('tlx', 'Top left, across %'), R('tly', 'Top left, down %'), R('trx', 'Top right, across %'), R('try', 'Top right, down %'), R('brx', 'Bottom right, across %'), R('bry', 'Bottom right, down %'), R('blx', 'Bottom left, across %'), R('bly', 'Bottom left, down %')],
+    onChange: (v) => show(v), onOk: (v) => { app.override = undefined; const r = warpQuad(src, mkq(v)); l.canvas = r.canvas; l.x += r.dx; l.y += r.dy; if (l.mask) l.mask = null; d.touch(l); commit('Perspective') }, onCancel: () => { app.override = undefined; invalidate() } })
+}
+add('Edit', 'perspective', 'Perspective and distort…', perspectiveDialog)
 add('Edit', 'flipLh', 'Flip layer horizontally', () => flipLayer('h')); add('Edit', 'flipLv', 'Flip layer vertically', () => flipLayer('v'))
 add('Edit', 'rotL90', 'Rotate layer 90° clockwise', () => { if (beginTransform()) { setXf({ rot: 90 }); applyTransform() } }); add('Edit', 'rotL180', 'Rotate layer 180°', () => { if (beginTransform()) { setXf({ rot: 180 }); applyTransform() } })
 

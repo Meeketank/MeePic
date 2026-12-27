@@ -60,7 +60,7 @@ export class Stroke {
     if (this.sel) { b = mk(this.buf.width, this.buf.height); const bg = ctxOf(b); bg.drawImage(this.buf, 0, 0); bg.globalCompositeOperation = 'destination-in'; const sc = mk(c.width, c.height), sg = ctxOf(sc); const si = this.sel; const tmp = mk(si.width, si.height); ctxOf(tmp).putImageData(si, 0, 0); sg.drawImage(tmp, -this.ox, -this.oy); bg.drawImage(sc, 0, 0) }
     g.save(); g.globalAlpha = o.opacity
     // masks: painting white reveals, erasing hides. Layers: erase removes pixels.
-    const reveal = mask ? !o.erase : false
+    const lum = (() => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(o.color); return m ? (0.3 * parseInt(m[1]!, 16) + 0.59 * parseInt(m[2]!, 16) + 0.11 * parseInt(m[3]!, 16)) / 255 : 1 })(), reveal = mask ? !o.erase && lum > 0.5 : false // light colour reveals, dark hides, like a Photoshop mask
     g.globalCompositeOperation = mask ? (reveal ? 'source-over' : 'destination-out') : o.erase ? 'destination-out' : o.lockAlpha ? 'source-atop' : 'source-over'
     if (mask && reveal) { const w = mk(b.width, b.height), wg = ctxOf(w); wg.drawImage(b, 0, 0); wg.globalCompositeOperation = 'source-in'; wg.fillStyle = '#fff'; wg.fillRect(0, 0, w.width, w.height); g.drawImage(w, 0, 0) } else g.drawImage(b, 0, 0)
     g.restore()
