@@ -32,7 +32,7 @@ export async function openAny(file: File): Promise<{ doc?: Doc; image?: Cnv; not
   if (is('8BPS') || ext === 'psd') { const d = await readPsd(await file.arrayBuffer()); d.doc.name = name; return d }
   if (ext === 'svg' || file.type === 'image/svg+xml') return { image: await decodeSvg(file), note: name }
   if (ext === 'heic' || ext === 'heif' || file.type === 'image/heic') { try { return { image: await decodeImage(file) } } catch { throw new Error('HEIC photos open on iPhone, iPad and Mac browsers. On this device, convert the photo to JPEG first, or open it from Photos.') } }
-  if (ext === 'tif' || ext === 'tiff') { try { return { image: await decodeImage(file) } } catch { throw new Error('This browser cannot open TIFF files. Save it as PNG or JPEG first.') } }
+  if (ext === 'tif' || ext === 'tiff') { try { return { image: await decodeImage(file) } } catch { /* browsers rarely decode TIFF, so use the built-in reader */ } try { const U = (await import('utif')).default, buf = await file.arrayBuffer(), ifds = U.decode(buf); if (!ifds.length) throw new Error('empty'); U.decodeImage(buf, ifds[0]!); const rgba = U.toRGBA8(ifds[0]!), w = ifds[0]!.width, h = ifds[0]!.height, c = mk(w, h); ctxOf(c).putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.length), w, h), 0, 0); return { image: c } } catch { throw new Error('This TIFF could not be read (CMYK, 16-bit and compressed variants are not supported). Save it as PNG or JPEG first.') } }
   return { image: await decodeImage(file) }
 }
 export function docFromImage(c: Cnv, name = 'Photo'): Doc { const d = new Doc(c.width, c.height); d.name = name; d.addRaster('Background', c, 0, 0); d.commit('Open'); return d }
