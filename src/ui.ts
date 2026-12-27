@@ -1,10 +1,10 @@
 // Panels: toolbox, options bar, layers, adjustments, filters, properties, history, colour.
 import { app, on, opt, setOpt, commit, invalidate, fire, redraw, useColor, toast, type OptDef } from './app'
-import { h, $, fieldsEl, dialog, type Field } from './ui-kit'
+import { h, $, fieldsEl, dialog, pickFiles, type Field } from './ui-kit'
 import { icon } from './icons'
 import { BLENDS, type Layer } from './doc'
 import { ADJUSTMENTS, FILTERS, curveLut, type Params } from './pixels'
-import { FONTS, STYLE_DEFS, type LayerStyle, type ShapeSpec, mk, ctxOf } from './raster'
+import { FONTS, FONT_SIZES, TEXT_COLORS, addFontFile, loadLocalFonts, STYLE_DEFS, type LayerStyle, type ShapeSpec, mk, ctxOf } from './raster'
 import { cmds, addAdjustLayer, adjustDialog, filterDialog2, addStyle, rec, savedActions, saveActions, runStep, runOnLayer } from './commands'
 import { applyPreset, GRADS, SHAPES, crop, applyCrop, xf, applyTransform, cancelTransform, setXf } from './tools'
 import { applyAdjust } from './pixels'
@@ -186,7 +186,38 @@ function propsPanel(body: HTMLElement) {
   }
   if (l.kind === 'text' && l.text) {
     const t = l.text, ta = h('textarea', { rows: 3, 'aria-label': 'Text', id: 'textEdit' }, t.text) as HTMLTextAreaElement; ta.oninput = () => { t.text = ta.value; d.refresh(l); invalidate(); commitSoon('Edit text') }
-    body.append(ta, fieldsEl([{ key: 'font', label: 'Font', type: 'select', def: t.font, options: FONTS.map((f) => [f, f.replace(' Variable', '')] as [string, string]) }, { key: 'size', label: 'Size', type: 'range', min: 6, max: 600, step: 1, def: t.size }, { key: 'weight', label: 'Weight', type: 'range', min: 100, max: 900, step: 100, def: t.weight }, { key: 'color', label: 'Colour', type: 'color', def: t.color }, { key: 'align', label: 'Align', type: 'select', def: t.align, options: [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] }, { key: 'lineHeight', label: 'Line height', type: 'range', min: 0.6, max: 3, step: 0.05, def: t.lineHeight }, { key: 'tracking', label: 'Letter spacing', type: 'range', min: -100, max: 800, step: 5, def: t.tracking }, { key: 'boxW', label: 'Wrap width (0 = none)', type: 'range', min: 0, max: Math.max(2000, d.w), step: 10, def: t.boxW }, { key: 'strokeW', label: 'Outline', type: 'range', min: 0, max: 40, step: 1, def: t.strokeW }, { key: 'strokeColor', label: 'Outline colour', type: 'color', def: t.strokeColor }, { key: 'italic', label: 'Italic', type: 'check', def: t.italic }, { key: 'underline', label: 'Underline', type: 'check', def: t.underline }, { key: 'caps', label: 'ALL CAPS', type: 'check', def: t.caps }, { key: 'rot', label: 'Rotate', type: 'range', min: -180, max: 180, step: 1, def: t.rot }], t as unknown as Record<string, any>, () => { d.refresh(l); invalidate(); commitSoon('Edit text') }))
+    const upd = () => { d.refresh(l); invalidate(); commitSoon('Edit text') }
+    const tb = (label: string, title: string, on: () => boolean, tog: () => void, style = '') => { const b = h('button', { class: 'btn sm tbtn' + (on() ? ' on' : ''), title, 'aria-label': title, style, onclick: () => { tog(); b.classList.toggle('on', on()); upd() } }, label); return b }
+    const bar = h('div', { class: 'tbar' },
+      tb('B', 'Bold', () => t.weight >= 600, () => { t.weight = t.weight >= 600 ? 400 : 700 }, 'font-weight:800'),
+      tb('I', 'Italic', () => t.italic, () => { t.italic = !t.italic }, 'font-style:italic'),
+      tb('U', 'Underline', () => t.underline, () => { t.underline = !t.underline }, 'text-decoration:underline'),
+      tb('S', 'Strikethrough', () => t.strike, () => { t.strike = !t.strike }, 'text-decoration:line-through'),
+      tb('AA', 'All caps', () => t.caps, () => { t.caps = !t.caps }),
+      tb('Aa', 'Small caps', () => t.smallCaps, () => { t.smallCaps = !t.smallCaps }),
+      tb('x\u00b2', 'Superscript', () => t.shift > 0, () => { t.shift = t.shift > 0 ? 0 : 35 }),
+      tb('x\u2082', 'Subscript', () => t.shift < 0, () => { t.shift = t.shift < 0 ? 0 : -25 }))
+    const aligns = h('div', { class: 'tbar' }, ...(['left', 'center', 'right', 'justify'] as const).map((al) => tb(al === 'left' ? 'L' : al === 'center' ? 'C' : al === 'right' ? 'R' : 'J', 'Align ' + al, () => t.align === al, () => { t.align = al; aligns.querySelectorAll('.tbtn').forEach((x) => x.classList.remove('on')) })))
+    const fontIn = h('input', { class: 'inp', list: 'fontlist', value: t.font.replace(' Variable', ''), 'aria-label': 'Font family', placeholder: 'Font family' }) as HTMLInputElement
+    const dl = h('datalist', { id: 'fontlist' }, ...FONTS.map((f) => h('option', { value: f.replace(' Variable', '') })))
+    fontIn.onchange = () => { const v = fontIn.value.trim(); if (!v) return; t.font = v === 'Inter' ? 'Inter Variable' : v; upd() }
+    const sizeIn = h('input', { class: 'inp', type: 'number', min: 4, max: 2000, value: String(t.size), 'aria-label': 'Font size', style: 'width:84px' }) as HTMLInputElement
+    sizeIn.oninput = () => { t.size = Math.max(4, +sizeIn.value || t.size); upd() }
+    const sizeSel = h('select', { class: 'inp', 'aria-label': 'Size presets' }, h('option', { value: '' }, 'Size'), ...FONT_SIZES.map((n) => h('option', { value: String(n) }, String(n)))) as HTMLSelectElement
+    sizeSel.onchange = () => { if (sizeSel.value) { t.size = +sizeSel.value; sizeIn.value = sizeSel.value; sizeSel.value = ''; upd() } }
+    const upBtn = h('button', { class: 'btn sm', onclick: async () => { try { const fs = await pickFiles('.ttf,.otf,.woff,.woff2', true); for (const f of fs) { t.font = await addFontFile(f) } fontIn.value = t.font; upd(); toast('Font added: ' + t.font) } catch { toast('That font file could not be read.') } } }, 'Upload font')
+    const locBtn = h('button', { class: 'btn sm', onclick: async () => { try { const n = await loadLocalFonts(); if (n < 0) toast('This browser cannot list installed fonts. Type a font name, or upload a font file.'); else { toast(n + ' installed fonts added'); dl.replaceChildren(...FONTS.map((f) => h('option', { value: f.replace(' Variable', '') }))) } } catch { toast('Font access was not allowed.') } } }, 'Installed fonts')
+    const sw = h('div', { class: 'tswatch' }, ...TEXT_COLORS.map((c) => h('button', { class: 'sw', style: 'background:' + c, title: c, 'aria-label': 'Colour ' + c, onclick: () => { t.color = c; upd(); renderPanel() } })))
+    const renderPanel = () => fire('layers')
+    body.append(ta, bar, aligns, h('div', { class: 'row' }, fontIn, dl), h('div', { class: 'row' }, sizeIn, sizeSel), h('div', { class: 'row' }, upBtn, locBtn), sw,
+      fieldsEl([{ key: 'weight', label: 'Weight', type: 'range', min: 100, max: 900, step: 100, def: t.weight }, { key: 'color', label: 'Colour', type: 'color', def: t.color }, { key: 'opacity', label: 'Opacity', type: 'range', min: 0, max: 1, step: 0.01, def: t.opacity },
+        { key: 'grad', label: 'Gradient fill', type: 'check', def: t.grad }, { key: 'color2', label: 'Gradient colour 2', type: 'color', def: t.color2 }, { key: 'gradAngle', label: 'Gradient angle', type: 'range', min: -180, max: 180, step: 1, def: t.gradAngle },
+        { key: 'lineHeight', label: 'Line height', type: 'range', min: 0.6, max: 3, step: 0.05, def: t.lineHeight }, { key: 'tracking', label: 'Letter spacing', type: 'range', min: -100, max: 800, step: 5, def: t.tracking }, { key: 'wordSpacing', label: 'Word spacing', type: 'range', min: -40, max: 300, step: 1, def: t.wordSpacing },
+        { key: 'indent', label: 'First line indent', type: 'range', min: 0, max: 600, step: 5, def: t.indent }, { key: 'shift', label: 'Baseline shift %', type: 'range', min: -100, max: 100, step: 1, def: t.shift }, { key: 'boxW', label: 'Wrap width (0 = none)', type: 'range', min: 0, max: Math.max(2000, d.w), step: 10, def: t.boxW },
+        { key: 'strokeW', label: 'Outline', type: 'range', min: 0, max: 40, step: 1, def: t.strokeW }, { key: 'strokeColor', label: 'Outline colour', type: 'color', def: t.strokeColor },
+        { key: 'shadow', label: 'Text shadow', type: 'check', def: t.shadow }, { key: 'shadowColor', label: 'Shadow colour', type: 'color', def: t.shadowColor }, { key: 'shadowBlur', label: 'Shadow blur', type: 'range', min: 0, max: 60, step: 1, def: t.shadowBlur }, { key: 'shadowX', label: 'Shadow X', type: 'range', min: -60, max: 60, step: 1, def: t.shadowX }, { key: 'shadowY', label: 'Shadow Y', type: 'range', min: -60, max: 60, step: 1, def: t.shadowY },
+        { key: 'bg', label: 'Highlight box', type: 'check', def: t.bg }, { key: 'bgColor', label: 'Highlight colour', type: 'color', def: t.bgColor }, { key: 'bgPad', label: 'Highlight padding', type: 'range', min: 0, max: 80, step: 1, def: t.bgPad },
+        { key: 'warp', label: 'Arch / bend', type: 'range', min: -100, max: 100, step: 1, def: t.warp }, { key: 'rot', label: 'Rotate', type: 'range', min: -180, max: 180, step: 1, def: t.rot }], t as unknown as Record<string, any>, upd))
     if ((window as any)._focusText) { (window as any)._focusText = false; setTimeout(() => ta.focus(), 50) }
   }
   if (l.kind === 'shape' && l.shape) {

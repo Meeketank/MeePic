@@ -7,33 +7,79 @@ export function clone(c: Cnv): Cnv { const o = mk(c.width, c.height); ctxOf(o).d
 export const imgData = (c: Cnv, x = 0, y = 0, w = c.width, h = c.height) => ctxOf(c).getImageData(x, y, w, h)
 
 // ---------- text ----------
-export interface TextSpec { text: string; font: string; size: number; weight: number; italic: boolean; color: string; align: 'left' | 'center' | 'right'; lineHeight: number; tracking: number; boxW: number; strokeW: number; strokeColor: string; underline: boolean; caps: boolean; rot: number; shadow?: boolean }
-export const defaultText = (): TextSpec => ({ text: 'Your text', font: 'Inter Variable', size: 96, weight: 700, italic: false, color: '#ffffff', align: 'left', lineHeight: 1.2, tracking: 0, boxW: 0, strokeW: 0, strokeColor: '#000000', underline: false, caps: false, rot: 0 })
-export const FONTS = ['Inter Variable', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS', 'Impact', 'Comic Sans MS', 'Palatino', 'Brush Script MT', 'system-ui', 'serif', 'monospace', 'cursive', 'fantasy']
+export interface TextSpec { text: string; font: string; size: number; weight: number; italic: boolean; color: string; align: 'left' | 'center' | 'right' | 'justify'; lineHeight: number; tracking: number; boxW: number; strokeW: number; strokeColor: string; underline: boolean; caps: boolean; rot: number
+  strike: boolean; smallCaps: boolean; shift: number; wordSpacing: number; indent: number; grad: boolean; color2: string; gradAngle: number
+  shadow: boolean; shadowColor: string; shadowBlur: number; shadowX: number; shadowY: number; bg: boolean; bgColor: string; bgPad: number; warp: number; opacity: number }
+export const defaultText = (): TextSpec => ({ text: 'Your text', font: 'Inter Variable', size: 96, weight: 700, italic: false, color: '#ffffff', align: 'left', lineHeight: 1.2, tracking: 0, boxW: 0, strokeW: 0, strokeColor: '#000000', underline: false, caps: false, rot: 0,
+  strike: false, smallCaps: false, shift: 0, wordSpacing: 0, indent: 0, grad: false, color2: '#ff3d9a', gradAngle: 90, shadow: false, shadowColor: '#000000', shadowBlur: 8, shadowX: 4, shadowY: 4, bg: false, bgColor: '#ffe14d', bgPad: 12, warp: 0, opacity: 1 })
+const BUILTIN_FONTS = ['Inter Variable', 'Arial', 'Arial Black', 'Helvetica', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Segoe UI', 'Calibri', 'Candara', 'Century Gothic', 'Futura', 'Gill Sans', 'Optima', 'Avenir', 'Helvetica Neue', 'Impact', 'Haettenschweiler', 'Franklin Gothic Medium', 'Georgia', 'Times New Roman', 'Palatino', 'Palatino Linotype', 'Book Antiqua', 'Garamond', 'Baskerville', 'Bookman', 'Cambria', 'Didot', 'Rockwell', 'Courier New', 'Consolas', 'Lucida Console', 'Monaco', 'Menlo', 'Comic Sans MS', 'Chalkboard', 'Marker Felt', 'Papyrus', 'Brush Script MT', 'Lucida Handwriting', 'Snell Roundhand', 'Copperplate', 'American Typewriter', 'system-ui', 'sans-serif', 'serif', 'monospace', 'cursive', 'fantasy']
+/** Font names in the picker: built-ins that this device really has, plus installed and uploaded ones. */
+export const FONTS: string[] = [...BUILTIN_FONTS]
+export const FONT_SIZES = [8, 10, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96, 120, 160, 200, 300, 400, 600]
+export const TEXT_COLORS = ['#ffffff', '#000000', '#f43f5e', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#2563eb', '#7c3aed', '#ec4899', '#94a3b8', '#78350f']
+const have = (f: string) => { try { return document.fonts.check(`16px "${f}"`) || ['system-ui', 'sans-serif', 'serif', 'monospace', 'cursive', 'fantasy'].includes(f) } catch { return true } }
+export function refreshFonts(extra: string[] = []) {
+  const set = new Set<string>(); for (const f of [...BUILTIN_FONTS, ...extra, ...uploaded]) if (uploaded.has(f) || extra.includes(f) || have(f) || f === 'Inter Variable') set.add(f)
+  FONTS.length = 0; FONTS.push(...[...set].sort((a, b) => a === 'Inter Variable' ? -1 : b === 'Inter Variable' ? 1 : a.localeCompare(b)))
+}
+const uploaded = new Set<string>()
+/** Load a .ttf/.otf/.woff/.woff2 file as a usable font and return its name. */
+export async function addFontFile(file: File): Promise<string> {
+  const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Custom'
+  const ff = new FontFace(name, await file.arrayBuffer()); await ff.load(); document.fonts.add(ff); uploaded.add(name); refreshFonts(); return name
+}
+/** Ask the browser for every installed font (Chrome and Edge only). Returns how many were added. */
+export async function loadLocalFonts(): Promise<number> {
+  const q = (window as unknown as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts
+  if (!q) return -1
+  const fams = [...new Set((await q.call(window)).map((f) => f.family))]; refreshFonts(fams); return fams.length
+}
 export function renderText(t: TextSpec): { canvas: Cnv; w: number; h: number } {
-  const m = mk(8, 8), mc = ctxOf(m), font = `${t.italic ? 'italic ' : ''}${t.weight} ${t.size}px "${t.font}", ${t.font}`
-  mc.font = font
+  const m = mk(8, 8), mc = ctxOf(m), fnt = (sz: number) => `${t.italic ? 'italic ' : ''}${t.weight} ${sz}px "${t.font}", sans-serif`
   const src = t.caps ? t.text.toUpperCase() : t.text
-  const measure = (s: string) => { let w = mc.measureText(s).width; if (t.tracking) w += t.tracking * t.size / 1000 * Math.max(0, s.length - 1) * 1; return w }
-  let lines: string[] = []
-  for (const para of src.split('\n')) {
-    if (!t.boxW) { lines.push(para); continue }
-    let cur = ''
-    for (const word of para.split(' ')) { const tryL = cur ? cur + ' ' + word : word; if (measure(tryL) > t.boxW && cur) { lines.push(cur); cur = word } else cur = tryL }
-    lines.push(cur)
-  }
-  if (!lines.length) lines = ['']
-  const lh = t.size * t.lineHeight, bw = t.boxW || Math.max(...lines.map(measure), 1), pad = Math.ceil(t.strokeW + t.size * 0.3), W = Math.ceil(bw + pad * 2), H = Math.ceil(lh * lines.length + pad * 2)
-  const c = mk(W, H), g = ctxOf(c); g.font = font; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.fillStyle = t.color; g.strokeStyle = t.strokeColor; g.lineWidth = t.strokeW * 2
-  lines.forEach((ln, i) => {
-    const w = measure(ln); let x = pad + (t.align === 'center' ? (bw - w) / 2 : t.align === 'right' ? bw - w : 0); const y = pad + lh * i + t.size * 0.5 * t.lineHeight + t.size * 0.35
-    if (t.tracking) { for (const ch of ln) { if (t.strokeW) g.strokeText(ch, x, y); g.fillText(ch, x, y); x += g.measureText(ch).width + t.tracking * t.size / 1000 } }
-    else { if (t.strokeW) g.strokeText(ln, x, y); g.fillText(ln, x, y) }
-    if (t.underline) { g.fillRect(x - (t.tracking ? w : 0) + (t.tracking ? 0 : 0), y + t.size * 0.1, w, Math.max(1, t.size / 14)) }
+  const glyphs = (ln: string) => [...ln].map((ch) => { const sc = t.smallCaps && !t.caps && ch !== ch.toUpperCase(); const sz = sc ? t.size * 0.78 : t.size; mc.font = fnt(sz); const c2 = sc ? ch.toUpperCase() : ch; return { ch: c2, sz, w: mc.measureText(c2).width + t.tracking * t.size / 1000 + (ch === ' ' ? t.wordSpacing : 0) } })
+  const simple = !t.tracking && !t.wordSpacing && !t.smallCaps && t.align !== 'justify'
+  const measure = (s: string) => { if (simple) { mc.font = fnt(t.size); return mc.measureText(s).width } return glyphs(s).reduce((a, g) => a + g.w, 0) }
+  const lines: { s: string; last: boolean; first: boolean }[] = []
+  src.split('\n').forEach((para) => {
+    if (!t.boxW) { lines.push({ s: para, last: true, first: true }); return }
+    let cur = '', first = true
+    const flush = (last: boolean) => { lines.push({ s: cur, last, first }); first = false }
+    for (const word of para.split(' ')) { const tryL = cur ? cur + ' ' + word : word; if (measure(tryL) + (first ? t.indent : 0) > t.boxW && cur) { flush(false); cur = word } else cur = tryL }
+    flush(true)
   })
-  if (!t.rot) return { canvas: c, w: W, h: H }
-  const a = t.rot * Math.PI / 180, cs = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), RW = Math.ceil(W * cs + H * sn), RH = Math.ceil(W * sn + H * cs), r = mk(RW, RH), rg = ctxOf(r)
-  rg.translate(RW / 2, RH / 2); rg.rotate(a); rg.drawImage(c, -W / 2, -H / 2); return { canvas: r, w: RW, h: RH }
+  if (!lines.length) lines.push({ s: '', last: true, first: true })
+  const lh = t.size * t.lineHeight, bw = t.boxW || Math.max(...lines.map((l) => measure(l.s) + (l.first ? t.indent : 0)), 1)
+  const pad = Math.ceil(t.strokeW + t.size * 0.3 + (t.bg ? t.bgPad : 0) + (t.shadow ? t.shadowBlur * 2 + Math.max(Math.abs(t.shadowX), Math.abs(t.shadowY)) : 0) + Math.abs(t.shift) * t.size / 100)
+  const W = Math.ceil(bw + pad * 2), H = Math.ceil(lh * lines.length + pad * 2), c = mk(W, H), g = ctxOf(c)
+  g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.lineWidth = t.strokeW * 2; g.strokeStyle = t.strokeColor
+  if (t.bg) { g.fillStyle = t.bgColor; const r = t.size * 0.15; g.beginPath(); g.roundRect(pad - t.bgPad, pad - t.bgPad / 2, bw + t.bgPad * 2, lh * lines.length + t.bgPad, r); g.fill() }
+  let fill: string | CanvasGradient = t.color
+  if (t.grad) { const a = t.gradAngle * Math.PI / 180, dx = Math.cos(a) * bw / 2, dy = Math.sin(a) * lh * lines.length / 2, cx = pad + bw / 2, cy = pad + lh * lines.length / 2, gr = g.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy); gr.addColorStop(0, t.color); gr.addColorStop(1, t.color2); fill = gr }
+  g.fillStyle = fill
+  if (t.shadow) { g.shadowColor = t.shadowColor; g.shadowBlur = t.shadowBlur; g.shadowOffsetX = t.shadowX; g.shadowOffsetY = t.shadowY }
+  lines.forEach((ln, i) => {
+    const w = measure(ln.s), ind = ln.first ? t.indent : 0, free = bw - w - ind
+    const extra = t.align === 'justify' && !ln.last && ln.s.includes(' ') ? free / ln.s.split(' ').length - 1 : 0
+    let x = pad + ind + (t.align === 'center' ? free / 2 : t.align === 'right' ? free : 0)
+    const y = pad + lh * i + t.size * 0.5 * t.lineHeight + t.size * 0.35 - t.shift * t.size / 100, x0 = x
+    if (simple) { g.font = fnt(t.size); if (t.strokeW) g.strokeText(ln.s, x, y); g.fillText(ln.s, x, y); x += w }
+    else for (const gl of glyphs(ln.s)) { g.font = fnt(gl.sz); if (t.strokeW) g.strokeText(gl.ch, x, y); g.fillText(gl.ch, x, y); x += gl.w + (gl.ch === ' ' && extra > 0 ? extra : 0) }
+    const th = Math.max(1, t.size / 14), end = x
+    if (t.underline) g.fillRect(x0, y + t.size * 0.1, end - x0, th)
+    if (t.strike) g.fillRect(x0, y - t.size * 0.28, end - x0, th)
+  })
+  g.shadowColor = 'transparent'
+  let out = c, OW = W, OH = H
+  if (t.warp) {
+    const amp = H * 0.6 * t.warp / 100, A = Math.abs(amp), r = mk(W, H + Math.ceil(A)), rg = ctxOf(r)
+    for (let xx = 0; xx < W; xx++) { const u = xx / Math.max(1, W - 1) * 2 - 1, dy = amp >= 0 ? A * u * u : A * (1 - u * u); rg.drawImage(c, xx, 0, 1, H, xx, dy, 1, H) }
+    out = r; OH = r.height
+  }
+  if (t.opacity < 1) { const r = mk(OW, OH), rg = ctxOf(r); rg.globalAlpha = t.opacity; rg.drawImage(out, 0, 0); out = r }
+  if (!t.rot) return { canvas: out, w: OW, h: OH }
+  const a = t.rot * Math.PI / 180, cs = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), RW = Math.ceil(OW * cs + OH * sn), RH = Math.ceil(OW * sn + OH * cs), r = mk(RW, RH), rg = ctxOf(r)
+  rg.translate(RW / 2, RH / 2); rg.rotate(a); rg.drawImage(out, -OW / 2, -OH / 2); return { canvas: r, w: RW, h: RH }
 }
 
 // ---------- shapes ----------

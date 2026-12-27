@@ -1,6 +1,8 @@
 import '@fontsource-variable/inter'
 import './handoff'
 import './style.css'
+import { refreshFonts } from './raster'
+document.fonts?.ready.then(() => refreshFonts())
 import { app, on, attachCanvas, resizeView, setDoc, fit, zoomAt, fire, tool, toast, redraw, opt, setOpt, type P, toScreen } from './app'
 import './tools'
 import { cmds, newDialog, newDoc, openFiles, exportDialog, quickExport, saveProject, shareImage, placeFiles, pasteFromClipboard, K, type Cmd } from './commands'

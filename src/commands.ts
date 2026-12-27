@@ -203,3 +203,7 @@ add('View', 'full', 'Full screen', () => { if (document.fullscreenElement) void 
 add('Help', 'meebg', 'Remove background with MeeBG (opens in a new tab)', () => { window.open('https://meebg.meeket.in', '_blank', 'noopener') })
 add('Help', 'keys', 'Keyboard shortcuts', () => { const rows = cmds.filter((c) => c.keys).map((c) => h('tr', {}, h('td', {}, c.label), h('td', {}, h('kbd', {}, K(c.keys!))))), tools = [...app.tools.values()].filter((t) => t.key).map((t) => h('tr', {}, h('td', {}, t.label), h('td', {}, h('kbd', {}, t.key!)))); sheet('Keyboard shortcuts', h('div', { class: 'keys' }, h('table', {}, ...tools, ...rows))) })
 void defaultText; void wandSelect; void combineSel; void applyCrop; void clone; void BLENDS; void writeMeePic; void confirmBox
+
+// More shortcuts, same ones Photoshop users know. Applied by command id so the menus, palette and Keyboard shortcuts sheet all show them.
+const MORE_KEYS: Record<string, string> = { adj_invert: 'Ctrl+I', adj_levels: 'Ctrl+L', adj_curves: 'Ctrl+M', adj_hueSat: 'Ctrl+U', adj_colorBalance: 'Ctrl+B', adj_desaturate: 'Ctrl+Shift+U', autotone: 'Ctrl+Shift+L', autocontrast: 'Ctrl+Alt+Shift+L', newgroup: 'Ctrl+G', size: 'Ctrl+Alt+I', canvas: 'Ctrl+Alt+C', feather: 'Shift+F6', remove: 'Shift+F5', pasteimg: 'Ctrl+Shift+V', full: 'F11', keys: 'F1', viacopy: 'Ctrl+Alt+J', del: 'Ctrl+Alt+Delete', dupimg: 'Ctrl+Alt+D', layerpx: 'Ctrl+Alt+P', rot90: 'Ctrl+Alt+R', maskreveal: 'Ctrl+Alt+M', theme: 'Ctrl+Alt+T', sel2mask: 'Ctrl+Alt+K' }
+for (const c of cmds) if (!c.keys && MORE_KEYS[c.id]) c.keys = MORE_KEYS[c.id]
