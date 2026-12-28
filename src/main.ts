@@ -96,10 +96,10 @@ async function driveOpen() {
   for (const f of files) list.append(h('button', { class: 'hrow', onclick: async () => { close(); busy(true, 'Downloading…'); try { const r = await openAny(new File([await readDrive(f.id)], f.name)); if (r.doc) { (r.doc as any).driveId = f.id; setDoc(r.doc); fire('opened') } } catch (e) { await driveErr(e) } finally { busy(false) } } }, `${f.name}  ·  ${new Date(f.modifiedTime).toLocaleDateString()}`))
 }
 /** Opened from another MeeBuilds Application ("Edit in MeePic" on a picture there): ?open=<Drive file id>. */
-async function openFromLink(id: string) {
+async function openFromLink(id: string, retry = true) {
   history.replaceState(null, '', location.pathname); busy(true, 'Opening your picture from Google Drive…')
   try { const r = await openAny(new File([await readDrive(id)], 'drive.meepic')); if (r.doc) { (r.doc as any).driveId = id; setDoc(r.doc); fire('opened') } else toast('That file could not be opened here.') }
-  catch (e) { await driveErr(e) } finally { busy(false) }
+  catch (e) { if (retry && e instanceof DriveError && e.code === 'signin') sessionStorage.setItem('meepic.pendingOpen', id); await driveErr(e) } finally { busy(false) }
 }
 // ---------- menus ----------
 const MENUS = ['File', 'Edit', 'Image', 'Layer', 'Select', 'Filter', 'Adjust', 'View', 'Help']
@@ -211,7 +211,7 @@ addEventListener('dragover', (e) => { e.preventDefault() }); addEventListener('d
 // ---------- boot ----------
 addEventListener('beforeunload', (e) => { if (doc()?.dirty && $('saveState').textContent === 'Unsaved') { e.preventDefault() } })
 const splash = $('splash'); setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 600) }, 1100)
-{ const o = new URLSearchParams(location.search).get('open'); if (o && /^[\w-]{10,}$/.test(o)) void openFromLink(o) }
+{ const o = new URLSearchParams(location.search).get('open'); if (o && /^[\w-]{10,}$/.test(o)) void openFromLink(o); else { const p = sessionStorage.getItem('meepic.pendingOpen'); if (p) { sessionStorage.removeItem('meepic.pendingOpen'); void openFromLink(p, false) } } }
 void renderRecent(); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined)
 if (location.hash === '#edit') { /* a reload in the editor goes to the start page where recent pictures wait */ history.replaceState(null, '', location.pathname) }
 ;(window as any).__meepic = { fmt: () => import('./formats'), app, newDoc, setDoc, openFiles, cmds, selectTool, toScreen, applyCrop, applyTransform, pasteFromClipboard, fire, LOOKS }
