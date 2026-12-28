@@ -45,7 +45,7 @@ export function layerAt(x: number, y: number, deep = true): Layer | null {
 }
 reg({ id: 'move', label: 'Move', key: 'V', group: 'Basic', icon: 'move', hint: 'Drag to move the layer. Arrow keys nudge.', opts: [C('auto', 'Auto-select layer', false)],
   down(p) { let l = app.doc.cur; if (opt('move', 'auto') || !l) { const h = layerAt(p.x, p.y); if (h) { l = h; app.doc.active = h.id; fire('layers') } } if (!l || l.kind === 'adjust' || l.kind === 'group') return; if (l.locked) { toast('This layer is locked.'); return } mv = { l, ox: l.x, oy: l.y, sx: p.x, sy: p.y, moved: false } },
-  move(p) { if (!mv) return; mv.l.x = Math.round(mv.ox + p.x - mv.sx); mv.l.y = Math.round(mv.oy + p.y - mv.sy); mv.moved = true; app.doc.touch(mv.l); invalidate() },
+  move(p) { if (!mv) return; mv.l.x = Math.round(mv.ox + p.x - mv.sx); mv.l.y = Math.round(mv.oy + p.y - mv.sy); if (app.snap) { const d = app.doc, w = mv.l.canvas.width, h = mv.l.canvas.height, tol = 6 / app.zoom, gv = [0, d.w / 2, d.w, ...app.guides.v], gh = [0, d.h / 2, d.h, ...app.guides.h]; const near = (pos: number, size: number, gs: number[]) => { for (const e of gs) for (const o of [0, size / 2, size]) if (Math.abs(pos + o - e) < tol) return Math.round(e - o); return pos }; mv.l.x = near(mv.l.x, w, gv); mv.l.y = near(mv.l.y, h, gh) } mv.moved = true; app.doc.touch(mv.l); invalidate() },
   up() { if (mv?.moved) commit('Move layer'); mv = null } })
 
 // ---------- selection tools ----------

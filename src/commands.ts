@@ -207,6 +207,9 @@ for (const [t, def] of Object.entries(FILTERS)) add('Filter', 'flt_' + t, def.gr
 
 // ---------- View ----------
 add('View', 'zin', 'Zoom in', () => zoomAt(1.4), 'Ctrl+='); add('View', 'zout', 'Zoom out', () => zoomAt(1 / 1.4), 'Ctrl+-'); add('View', 'zfit', 'Fit on screen', () => fit(), 'Ctrl+0'); add('View', 'z100', 'Actual pixels (100%)', () => { app.zoom = 1; app.px = (app.vw - doc().w) / 2; app.py = (app.vh - doc().h) / 2; fire('view'); invalidate() }, 'Ctrl+1'); add('View', 'z200', 'Zoom 200%', () => { const z = 2 / app.zoom; zoomAt(z) })
+add('View', 'guide', 'Add guide…', () => void dialog({ title: 'Add guide', ok: 'Add', fields: [{ key: 'dir', label: 'Direction', type: 'select', def: 'v', options: [['v', 'Vertical'], ['h', 'Horizontal']] }, { key: 'pos', label: 'Position (px)', type: 'number', def: Math.round(doc().w / 2), min: 0, max: 20000 }], onOk: (v) => { (v.dir === 'v' ? app.guides.v : app.guides.h).push(+v.pos); invalidate(); fire('view') } }))
+add('View', 'clearguides', 'Clear guides', () => { app.guides.v = []; app.guides.h = []; invalidate(); fire('view') })
+add('View', 'snap', 'Snap to guides and edges (toggle)', () => { app.snap = !app.snap; toast('Snapping ' + (app.snap ? 'on' : 'off')) })
 add('View', 'grid', 'Show grid', () => { app.grid = !app.grid; invalidate(); fire('view') }, "Ctrl+'")
 add('View', 'theme', 'Switch light and dark', () => document.getElementById('themeBtn')?.click())
 add('View', 'full', 'Full screen', () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.() })

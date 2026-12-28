@@ -8,7 +8,7 @@ export interface Tool { ns?: string; id: string; label: string; key?: string; gr
 
 export const app = {
   doc: null as unknown as Doc, tool: 'move', fg: '#111111', bg: '#ffffff', zoom: 1, px: 0, py: 0, vw: 0, vh: 0, dpr: 1,
-  opts: {} as Record<string, Record<string, any>>, editMask: false, override: undefined as Override | undefined, grid: false, ants: 0, hover: null as { x: number; y: number } | null,
+  opts: {} as Record<string, Record<string, any>>, editMask: false, override: undefined as Override | undefined, grid: false, guides: { v: [] as number[], h: [] as number[] }, snap: true, ants: 0, hover: null as { x: number; y: number } | null,
   tools: new Map<string, Tool>(), swatches: [] as string[], recentColors: [] as string[], listeners: new Set<(what: string) => void>(),
 }
 export const on = (f: (what: string) => void) => { app.listeners.add(f); return () => app.listeners.delete(f) }
@@ -59,6 +59,7 @@ function paint() {
   const dark = document.documentElement.dataset.theme === 'dark'; g.fillStyle = g.createPattern(dark ? checkerDark : checker, 'repeat')!; g.fillRect(x, y, w, h)
   const c = composite(); g.imageSmoothingEnabled = z < 1 || z * dpr < 1.001 ? true : false; g.imageSmoothingQuality = 'high'; g.drawImage(c, x, y, w, h)
   g.restore()
+  if (app.guides.v.length || app.guides.h.length) { g.save(); g.strokeStyle = '#06b6d4'; g.lineWidth = 1; g.beginPath(); for (const gx of app.guides.v) { const sx = Math.round(x + gx * z) + .5; g.moveTo(sx, y); g.lineTo(sx, y + h) } for (const gy of app.guides.h) { const sy = Math.round(y + gy * z) + .5; g.moveTo(x, sy); g.lineTo(x + w, sy) } g.stroke(); g.restore() }
   if (app.grid) { const step = 50; g.save(); g.strokeStyle = 'rgba(120,130,160,.45)'; g.lineWidth = 1; g.beginPath(); for (let gx = 0; gx <= d.w; gx += step) { const sx = Math.round(x + gx * z) + .5; g.moveTo(sx, y); g.lineTo(sx, y + h) } for (let gy = 0; gy <= d.h; gy += step) { const sy = Math.round(y + gy * z) + .5; g.moveTo(x, sy); g.lineTo(x + w, sy) } g.stroke(); g.restore() }
   if (d.sel) drawAnts(g, d.sel, x, y, w, h)
   g.save(); tool()?.overlay?.(g); g.restore()
