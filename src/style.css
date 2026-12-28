@@ -104,3 +104,4 @@ textarea{width:100%;padding:8px;resize:vertical;margin-bottom:8px}
 .tswatch{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.tswatch .sw{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
 .row{display:flex;gap:6px;margin:6px 0;align-items:center}.row .inp{flex:1;min-width:0}
 #menu .mi span{white-space:nowrap}#menu{overflow-y:auto}
+@media (max-width:420px){.hnav{gap:6px;padding-left:12px;padding-right:12px}.hnav .btn{padding:8px 10px;font-size:.85rem;white-space:nowrap}.hnav .brand span{font-size:1rem}}
