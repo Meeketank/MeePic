@@ -53,7 +53,7 @@ async function renderRecent() {
 }
 // ---------- autosave ----------
 let saveTimer: ReturnType<typeof setTimeout> | undefined
-function afterCommit() { updateDocUI(); clearTimeout(saveTimer); $('saveState').textContent = 'Unsaved'; saveTimer = setTimeout(async () => { try { await saveLocal(doc()); $('saveState').textContent = 'Saved on this device' } catch { $('saveState').textContent = 'Could not save here' } }, 2500) }
+function afterCommit() { updateDocUI(); clearTimeout(saveTimer); $('saveState').textContent = 'Unsaved'; saveTimer = setTimeout(async () => { try { await saveLocal(doc()); $('saveState').textContent = 'Saved on this device'; if (localStorage.getItem(AUTO)) { drivePending = true; setTimeout(driveAuto, 3000) } } catch { $('saveState').textContent = 'Could not save here' } }, 2500) }
 // ---------- File commands ----------
 const addC = (c: Cmd) => cmds.unshift(c)
 for (const c of [
@@ -73,7 +73,18 @@ for (const c of [
 ] as Cmd[]) addC(c)
 cmds.sort((a, b) => 0 * a.id.length - 0 * b.id.length)
 async function driveErr(e: unknown) { const de = e as DriveError; if (de instanceof DriveError && de.code === 'signin') { toast('Sign in first, then try again.'); setTimeout(() => { location.href = '/account' }, 1200) } else toast(de.message || 'Google Drive failed.', 6000) }
-async function driveSave() { busy(true, 'Saving to Drive…'); await nextFrame(); try { const d = doc() as any, b = await writeMeePic(d); d.driveId = await saveDrive(d.name + '.meepic', b, d.driveId); toast('Saved to Google Drive (folder MeePic)') } catch (e) { await driveErr(e) } finally { busy(false) } }
+// Once a picture has been saved to Drive, every later change is sent there by itself. Failures are retried forever.
+const AUTO = 'meepic.autodrive', IDS = 'meepic.driveIds'
+const driveIds = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(IDS) ?? '{}') } catch { return {} } }
+let drivePending = false, driveBusy = false
+async function driveAuto() {
+  if (driveBusy || !drivePending || document.hidden || !localStorage.getItem(AUTO)) return
+  driveBusy = true
+  try { const d = doc() as any, ids = driveIds(); ids[d.id] = await saveDrive(d.name + '.meepic', await writeMeePic(d), d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); drivePending = false; $('saveState').textContent = 'Saved on this device and in Drive' }
+  catch { /* signed out, offline or token trouble: the next tick tries again */ } finally { driveBusy = false }
+}
+setInterval(driveAuto, 20000); addEventListener('online', driveAuto); addEventListener('focus', driveAuto)
+async function driveSave() { busy(true, 'Saving to Drive…'); await nextFrame(); try { const d = doc() as any, b = await writeMeePic(d); const ids = driveIds(); d.driveId = ids[d.id] = await saveDrive(d.name + '.meepic', b, d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); localStorage.setItem(AUTO, '1'); toast('Saved to Google Drive (folder MeePic). Later changes are saved there automatically.') } catch (e) { await driveErr(e) } finally { busy(false) } }
 async function driveOpen() {
   busy(true, 'Reading Drive…'); let files; try { files = await listDrive() } catch (e) { busy(false); return driveErr(e) } busy(false)
   const list = h('div', { class: 'hlist' }, files.length ? '' : h('p', { class: 'note' }, 'No MeePic files in your Drive yet. Use File, Save to Google Drive.'))
