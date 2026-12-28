@@ -10,7 +10,7 @@ import { buildToolbox, buildOptbar, buildSide, selectTool, setTab, swapColors, L
 import { h, $, popMenu, toastMsg, pickFiles, dialog, sheet, busy, nextFrame, esc, type MenuItem } from './ui-kit'
 import { icon } from './icons'
 import { saveLocal, listLocal, getLocal, delLocal } from './store'
-import { listDrive, saveDrive, readDrive, DriveError } from './drive'
+import { listDrive, saveDrive, readDrive, savePreview, DriveError } from './drive'
 import { applyTransform, applyCrop, xf, crop, setCloneSource } from './tools'
 import { writeMeePic, openAny } from './formats'
 import apps from './apps.json'
@@ -74,22 +74,32 @@ for (const c of [
 cmds.sort((a, b) => 0 * a.id.length - 0 * b.id.length)
 async function driveErr(e: unknown) { const de = e as DriveError; if (de instanceof DriveError && de.code === 'signin') { toast('Sign in first, then try again.'); setTimeout(() => { location.href = '/account' }, 1200) } else toast(de.message || 'Google Drive failed.', 6000) }
 // Once a picture has been saved to Drive, every later change is sent there by itself. Failures are retried forever.
+/** Sends the Drive id of the saved file and a PNG preview, so other MeeBuilds Applications can show it. Never blocks the save. */
+async function sendPreview(d: any, driveId: string) {
+  try { const k = Math.min(1, 1600 / Math.max(d.w, d.h)), c = d.render(k) as HTMLCanvasElement, png = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png')); if (png) await savePreview(driveId, d.name + '.png', png) } catch { /* the project itself is saved; the preview is retried on the next save */ }
+}
 const AUTO = 'meepic.autodrive', IDS = 'meepic.driveIds'
 const driveIds = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(IDS) ?? '{}') } catch { return {} } }
 let drivePending = false, driveBusy = false
 async function driveAuto() {
   if (driveBusy || !drivePending || document.hidden || !localStorage.getItem(AUTO)) return
   driveBusy = true
-  try { const d = doc() as any, ids = driveIds(); ids[d.id] = await saveDrive(d.name + '.meepic', await writeMeePic(d), d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); drivePending = false; $('saveState').textContent = 'Saved on this device and in Drive' }
+  try { const d = doc() as any, ids = driveIds(); ids[d.id] = await saveDrive(d.name + '.meepic', await writeMeePic(d), d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); void sendPreview(d, ids[d.id]!); drivePending = false; $('saveState').textContent = 'Saved on this device and in Drive' }
   catch { /* signed out, offline or token trouble: the next tick tries again */ } finally { driveBusy = false }
 }
 setInterval(driveAuto, 20000); addEventListener('online', driveAuto); addEventListener('focus', driveAuto)
-async function driveSave() { busy(true, 'Saving to Drive…'); await nextFrame(); try { const d = doc() as any, b = await writeMeePic(d); const ids = driveIds(); d.driveId = ids[d.id] = await saveDrive(d.name + '.meepic', b, d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); localStorage.setItem(AUTO, '1'); toast('Saved to Google Drive (folder MeePic). Later changes are saved there automatically.') } catch (e) { await driveErr(e) } finally { busy(false) } }
+async function driveSave() { busy(true, 'Saving to Drive…'); await nextFrame(); try { const d = doc() as any, b = await writeMeePic(d); const ids = driveIds(); d.driveId = ids[d.id] = await saveDrive(d.name + '.meepic', b, d.driveId ?? ids[d.id]); localStorage.setItem(IDS, JSON.stringify(ids)); localStorage.setItem(AUTO, '1'); void sendPreview(d, d.driveId); toast('Saved to Google Drive (folder MeePic). Later changes are saved there automatically.') } catch (e) { await driveErr(e) } finally { busy(false) } }
 async function driveOpen() {
   busy(true, 'Reading Drive…'); let files; try { files = await listDrive() } catch (e) { busy(false); return driveErr(e) } busy(false)
   const list = h('div', { class: 'hlist' }, files.length ? '' : h('p', { class: 'note' }, 'No MeePic files in your Drive yet. Use File, Save to Google Drive.'))
   let close = () => {}; close = sheet('Open from Google Drive', h('div', {}, h('p', { class: 'note' }, 'Only files saved by MeePic are listed. They sit in a folder called MeePic.'), list))
   for (const f of files) list.append(h('button', { class: 'hrow', onclick: async () => { close(); busy(true, 'Downloading…'); try { const r = await openAny(new File([await readDrive(f.id)], f.name)); if (r.doc) { (r.doc as any).driveId = f.id; setDoc(r.doc); fire('opened') } } catch (e) { await driveErr(e) } finally { busy(false) } } }, `${f.name}  ·  ${new Date(f.modifiedTime).toLocaleDateString()}`))
+}
+/** Opened from another MeeBuilds Application ("Edit in MeePic" on a picture there): ?open=<Drive file id>. */
+async function openFromLink(id: string) {
+  history.replaceState(null, '', location.pathname); busy(true, 'Opening your picture from Google Drive…')
+  try { const r = await openAny(new File([await readDrive(id)], 'drive.meepic')); if (r.doc) { (r.doc as any).driveId = id; setDoc(r.doc); fire('opened') } else toast('That file could not be opened here.') }
+  catch (e) { await driveErr(e) } finally { busy(false) }
 }
 // ---------- menus ----------
 const MENUS = ['File', 'Edit', 'Image', 'Layer', 'Select', 'Filter', 'Adjust', 'View', 'Help']
@@ -201,6 +211,7 @@ addEventListener('dragover', (e) => { e.preventDefault() }); addEventListener('d
 // ---------- boot ----------
 addEventListener('beforeunload', (e) => { if (doc()?.dirty && $('saveState').textContent === 'Unsaved') { e.preventDefault() } })
 const splash = $('splash'); setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 600) }, 1100)
+{ const o = new URLSearchParams(location.search).get('open'); if (o && /^[\w-]{10,}$/.test(o)) void openFromLink(o) }
 void renderRecent(); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined)
 if (location.hash === '#edit') { /* a reload in the editor goes to the start page where recent pictures wait */ history.replaceState(null, '', location.pathname) }
 ;(window as any).__meepic = { fmt: () => import('./formats'), app, newDoc, setDoc, openFiles, cmds, selectTool, toScreen, applyCrop, applyTransform, pasteFromClipboard, fire, LOOKS }
