@@ -63,6 +63,7 @@ export function popMenu(anchor: HTMLElement, items: MenuItem[]) {
     if (it.sub) { const subEl = h('div', { class: 'submenu' }); build(it.sub, subEl); const wrap = h('div', { class: 'sw' }, row, subEl); row.addEventListener('click', () => wrap.classList.toggle('open')); parent.append(wrap) } else { row.addEventListener('click', () => { closeMenu(); it.run?.() }); parent.append(row) } } }
   build(items, m); m.classList.add('on'); const r = anchor.getBoundingClientRect(); const mobile = innerWidth < 700
   m.style.left = mobile ? '8px' : Math.min(r.left, innerWidth - 270) + 'px'; m.style.top = mobile ? 'auto' : r.bottom + 4 + 'px'; m.style.bottom = mobile ? '8px' : 'auto'; m.style.right = mobile ? '8px' : 'auto'; m.style.maxHeight = mobile ? '70vh' : innerHeight - r.bottom - 14 + 'px'
+  if (!mobile) { const mh = Math.min(m.scrollHeight, innerHeight - 16); if (r.bottom + 4 + mh > innerHeight - 8) m.style.top = Math.max(8, innerHeight - mh - 8) + 'px'; m.style.maxHeight = innerHeight - 16 + 'px' }
   setTimeout(() => { const off = (e: Event) => { if (!m.contains(e.target as Node)) { closeMenu(); document.removeEventListener('pointerdown', off, true) } }; document.addEventListener('pointerdown', off, true) }, 0)
 }
 export const closeMenu = () => { const m = $('menu'); m.classList.remove('on'); m.innerHTML = '' }

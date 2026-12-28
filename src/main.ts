@@ -150,7 +150,21 @@ function wire() {
   }
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', () => { app.hover = null; redraw() })
   cv.addEventListener('wheel', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top); else { app.px -= e.shiftKey ? e.deltaY : e.deltaX; app.py -= e.shiftKey ? 0 : e.deltaY; redraw() } updateZoom() }, { passive: false })
-  cv.addEventListener('contextmenu', (e) => e.preventDefault())
+  cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault(); if (!doc()) return
+    const c = (id: string, label?: string): MenuItem => { const m = cmds.find((x) => x.id === id); return { label: label ?? m?.label ?? id, keys: m?.keys ? K(m.keys) : undefined, run: () => void m?.run() } }
+    const sub = (label: string, ids: string[]): MenuItem => ({ label, sub: ids.map((i) => c(i)) })
+    const l = doc().cur, hasSel = !!doc().sel
+    const items: MenuItem[] = [c('undo'), { sep: true, label: '' }, c('cut'), c('copy'), c('paste'), { sep: true, label: '' },
+      ...(hasSel ? [c('none', 'Deselect'), c('inv'), c('feather'), c('viacopy'), c('viacut'), c('sel2mask'), c('remove'), { sep: true, label: '' }] : [c('all')]),
+      ...(l && l.kind !== 'group' ? [c('transform'), c('dup'), c('del'), sub('Arrange', ['up', 'down', 'top', 'bottom', 'merge']), sub('Layer style', cmds.filter((x) => x.menu === 'Layer style').map((x) => x.id)), { sep: true, label: '' }] : []),
+      sub('Zoom', ['zin', 'zout', 'zfit', 'z100']), c('grid'), c('guide')]
+    const r = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0, x: e.clientX, y: e.clientY }) } as unknown as HTMLElement
+    popMenu(r, items)
+  })
+  // Pinch or Ctrl+wheel over the picture zooms the picture, never the whole page (Safari fires gesture events).
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) $('stage').addEventListener(ev, (e) => e.preventDefault())
+  addEventListener('wheel', (e) => { if ((e.ctrlKey || e.metaKey) && document.body.dataset.view === 'app') e.preventDefault() }, { passive: false })
   // long-press to set the clone source on touch
   new ResizeObserver(() => resizeView()).observe($('stage')); addEventListener('resize', resizeView)
   addEventListener('keydown', (e) => keydown(e, (v) => { space = v })); addEventListener('keyup', (e) => { if (e.code === 'Space') { space = false } })
