@@ -59,6 +59,7 @@ function paint() {
   const dark = document.documentElement.dataset.theme === 'dark'; g.fillStyle = g.createPattern(dark ? checkerDark : checker, 'repeat')!; g.fillRect(x, y, w, h)
   const c = composite(); g.imageSmoothingEnabled = z < 1 || z * dpr < 1.001 ? true : false; g.imageSmoothingQuality = 'high'; g.drawImage(c, x, y, w, h)
   g.restore()
+  for (const b of d.layers) if (b.board && b.visible) { const B = b.board, bx = x + B.x * z, by = y + B.y * z; g.save(); g.strokeStyle = '#a855f7'; g.lineWidth = 1.5; g.strokeRect(bx + .5, by + .5, B.w * z, B.h * z); g.fillStyle = '#a855f7'; g.font = '600 12px system-ui,sans-serif'; g.fillText(b.name, bx, by - 6); g.restore() }
   if (app.guides.v.length || app.guides.h.length) { g.save(); g.strokeStyle = '#06b6d4'; g.lineWidth = 1; g.beginPath(); for (const gx of app.guides.v) { const sx = Math.round(x + gx * z) + .5; g.moveTo(sx, y); g.lineTo(sx, y + h) } for (const gy of app.guides.h) { const sy = Math.round(y + gy * z) + .5; g.moveTo(x, sy); g.lineTo(x + w, sy) } g.stroke(); g.restore() }
   if (app.grid) { const step = 50; g.save(); g.strokeStyle = 'rgba(120,130,160,.45)'; g.lineWidth = 1; g.beginPath(); for (let gx = 0; gx <= d.w; gx += step) { const sx = Math.round(x + gx * z) + .5; g.moveTo(sx, y); g.lineTo(sx, y + h) } for (let gy = 0; gy <= d.h; gy += step) { const sy = Math.round(y + gy * z) + .5; g.moveTo(x, sy); g.lineTo(x + w, sy) } g.stroke(); g.restore() }
   if (d.sel) drawAnts(g, d.sel, x, y, w, h)

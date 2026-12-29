@@ -11,7 +11,7 @@ export type Kind = 'raster' | 'text' | 'shape' | 'adjust' | 'group'
 export interface Layer {
   id: string; name: string; kind: Kind; visible: boolean; opacity: number; fill: number; blend: Blend; locked: boolean
   x: number; y: number; canvas: Cnv; mask: Cnv | null; maskOn: boolean; clip: boolean; styles: LayerStyle[]
-  text?: TextSpec; shape?: ShapeSpec; adjust?: { type: string; params: Params }; parent?: string; smart?: { src: Cnv; t: import('./ops').Affine }; collapsed?: boolean; label?: string; ver: number
+  text?: TextSpec; shape?: ShapeSpec; adjust?: { type: string; params: Params }; parent?: string; board?: { x: number; y: number; w: number; h: number; bg: string }; smart?: { src: Cnv; t: import('./ops').Affine }; collapsed?: boolean; label?: string; ver: number
 }
 let nid = 1
 export const uid = () => 'L' + (nid++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -107,7 +107,7 @@ export class Doc {
     let lastBase: Layer | null = null, baseCanvas: Cnv | null = null
     for (const l of list) {
       if (!l.visible) continue
-      if (l.kind === 'group') { const kids = this.layers.filter((k) => k.parent === l.id); const t = mk(target.width, target.height); this.compose(ctxOf(t), t, s, kids, ov); this.blendOnto(g, target, t, l.blend, l.opacity, l.maskOn ? l.mask : null, l, s); lastBase = null; continue }
+      if (l.kind === 'group') { const kids = this.layers.filter((k) => k.parent === l.id); let t = mk(target.width, target.height); this.compose(ctxOf(t), t, s, kids, ov); if (l.board) { const B = l.board, c2 = mk(target.width, target.height), g2 = ctxOf(c2); if (B.bg !== 'transparent') { g2.fillStyle = B.bg; g2.fillRect(B.x * s, B.y * s, B.w * s, B.h * s) } g2.save(); g2.beginPath(); g2.rect(B.x * s, B.y * s, B.w * s, B.h * s); g2.clip(); g2.drawImage(t, 0, 0); g2.restore(); t = c2 } this.blendOnto(g, target, t, l.blend, l.opacity, l.maskOn ? l.mask : null, l, s); lastBase = null; continue }
       if (l.kind === 'adjust') { this.adjustOnto(g, target, l, s); continue }
       const o = ov && ov.id === l.id ? { c: ov.canvas, pad: 0, x: ov.x, y: ov.y, w: ov.w ?? ov.canvas.width, h: ov.h ?? ov.canvas.height } : null
       const b = o ?? { ...this.bitmap(l), x: l.x, w: 0, h: 0 }, bx = o ? o.x : l.x - b.pad, by = o ? o.y : l.y - b.pad

@@ -1,7 +1,7 @@
 // The tools: every pointer interaction on the canvas.
 import { app, opt, setOpt, commit, toast, invalidate, redraw, toScreen, zoomAt, fire, useColor, type Tool, type P, type OptDef } from './app'
 import { mk, ctxOf, clone, combineSel, wandSelect, selFeather, hex2rgb, type Cnv, type SelOp, type ShapeSpec, defaultText } from './raster'
-import { Stroke, Retouch, PRESETS, type Target, type BrushOpts, type RetouchOpts, type RetouchKind } from './brush'
+import { Stroke, Retouch, TIPS, PRESETS, type Target, type BrushOpts, type RetouchOpts, type RetouchKind } from './brush'
 import { bake, warpQuad, drawGradient, floodFill, guessSubject, redEye, type GradKind, type Affine } from './ops'
 import type { Layer } from './doc'
 
@@ -126,9 +126,9 @@ reg({ id: 'zoom', label: 'Zoom', key: 'Z', group: 'Basic', icon: 'zoom', hint: '
 
 // ---------- brush family ----------
 const BRUSH_OPTS: OptDef[] = [S('preset', 'Brush', 'soft', Object.entries(PRESETS).map(([k, v]) => [k, v.label] as [string, string])), R('size', 'Size', 1, 600, 40), R('hardness', 'Hardness', 0, 1, 0.5, 0.01), R('opacity', 'Opacity', 0.02, 1, 1, 0.01), R('flow', 'Flow', 0.02, 1, 1, 0.01), R('spacing', 'Spacing', 0.02, 1, 0.1, 0.01), R('roundness', 'Roundness', 0.1, 1, 1, 0.01), R('angle', 'Angle', -180, 180, 0), R('scatter', 'Scatter', 0, 3, 0, 0.05), R('jitter', 'Size jitter', 0, 1, 0, 0.05), R('smoothing', 'Smoothing', 0, 0.95, 0.25, 0.01), C('pressureSize', 'Pen pressure: size', true), C('pressureOpacity', 'Pen pressure: opacity', false), C('lockAlpha', 'Lock transparency', false)]
-export function applyPreset(id: string) { const p = PRESETS[id]; if (!p) return; for (const [k, v] of Object.entries(p)) if (k !== 'label') setOpt('brush', k, v) }
+export function applyPreset(id: string) { const p = PRESETS[id]; if (!p) return; setOpt('brush', 'tipId', ''); for (const [k, v] of Object.entries(p)) if (k !== 'label') setOpt('brush', k, v) }
 let stroke: Stroke | null = null, sm: [number, number] | null = null
-const brushOpts = (erase: boolean, hard?: number): BrushOpts => ({ size: opt('brush', 'size'), hardness: hard ?? opt('brush', 'hardness'), opacity: opt('brush', 'opacity'), flow: opt('brush', 'flow'), spacing: opt('brush', 'spacing'), roundness: opt('brush', 'roundness'), angle: opt('brush', 'angle'), scatter: opt('brush', 'scatter'), jitter: opt('brush', 'jitter'), pressureSize: opt('brush', 'pressureSize'), pressureOpacity: opt('brush', 'pressureOpacity'), color: app.fg, erase, lockAlpha: opt('brush', 'lockAlpha'), smoothing: opt('brush', 'smoothing'), noise: opt('brush', 'noise') ?? 0 })
+const brushOpts = (erase: boolean, hard?: number): BrushOpts => ({ size: opt('brush', 'size'), hardness: hard ?? opt('brush', 'hardness'), opacity: opt('brush', 'opacity'), flow: opt('brush', 'flow'), spacing: opt('brush', 'spacing'), roundness: opt('brush', 'roundness'), angle: opt('brush', 'angle'), scatter: opt('brush', 'scatter'), jitter: opt('brush', 'jitter'), tipId: opt('brush', 'tipId') || undefined, pressureSize: opt('brush', 'pressureSize'), pressureOpacity: opt('brush', 'pressureOpacity'), color: app.fg, erase, lockAlpha: opt('brush', 'lockAlpha'), smoothing: opt('brush', 'smoothing'), noise: opt('brush', 'noise') ?? 0 })
 const pr = (p: P) => (p.touch || p.pressure === 0.5 ? 1 : p.pressure || 1)
 const paintTool = (id: string, label: string, key: string, icon: string, erase: boolean, hard?: number) => reg({ ns: 'brush', id, label, key, group: 'Paint', icon, hint: erase ? 'Drag to erase.' : 'Drag to paint. [ and ] change size.', opts: BRUSH_OPTS,
   down(p) { const t = target(); if (!t) return; if (p.alt && id === 'brush') { pick(p.x, p.y); return } stroke = new Stroke(t, brushOpts(erase, hard), app.doc.sel); sm = [p.x, p.y]; stroke.to(p.x, p.y, pr(p)); stroke.flush(); app.doc.touch(t.l); invalidate() },
@@ -234,6 +234,7 @@ reg({ id: 'pen', label: 'Pen', key: 'P', group: 'Type', icon: 'pen', hint: 'Clic
 const pw = { l: null as Layer | null, src: null as Cnv | null, q: [] as [number, number][], k: 1, i: -1 }
 function pwBegin() {
   const d = app.doc, l = d.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer first.'); return false }
+  if (l.smart) { toast('Smart Object: use Layer > Rasterize layer first, or Free Transform to keep it lossless.'); return false }
   d.rasterize(l); const c = d.own(l), k = Math.min(1, 900 / Math.max(c.width, c.height)); pw.l = l; pw.k = k; pw.src = k < 1 ? (() => { const t = mk(Math.round(c.width * k), Math.round(c.height * k)); ctxOf(t).drawImage(c, 0, 0, t.width, t.height); return t })() : clone(c)
   pw.q = [[l.x, l.y], [l.x + c.width, l.y], [l.x + c.width, l.y + c.height], [l.x, l.y + c.height]]; return true
 }
@@ -314,3 +315,9 @@ reg({ id: 'transform', label: 'Free Transform', key: 'T', group: 'Basic', icon: 
   enter() { applyTransform(); app.tool = 'move'; fire('tool') }, cancel() { cancelTransform(); app.tool = 'move'; fire('tool') },
   overlay(g) { if (!xf.on) return; const c = xfCorners().map(([x, y]) => toScreen(x, y)); g.strokeStyle = '#38bdf8'; g.lineWidth = 1.5; g.beginPath(); c.forEach(([x, y], i) => i ? g.lineTo(x!, y!) : g.moveTo(x!, y!)); g.closePath(); g.stroke(); g.fillStyle = '#fff'; for (const [x, y] of c) { g.fillRect(x! - 6, y! - 6, 12, 12); g.strokeRect(x! - 6, y! - 6, 12, 12) } } })
 void defaultText; void selFeather
+
+/** Add an imported .abr tip to the brush list. */
+export function addBrushTip(id: string, label: string, alpha: Cnv, spacing: number, size: number) {
+  TIPS.set(id, alpha); PRESETS[id] = { label, size, hardness: 1, spacing, tipId: id } as never
+  const sel = BRUSH_OPTS.find((o) => o.key === 'preset'); sel?.options?.push([id, label])
+}

@@ -4,7 +4,7 @@ import { gaussian, hex2rgb, type Px } from './pixels'
 import type { Layer } from './doc'
 
 export interface Target { l: Layer; c: Cnv; mask: boolean }
-export interface BrushOpts { size: number; hardness: number; opacity: number; flow: number; spacing: number; roundness: number; angle: number; scatter: number; jitter: number; pressureSize: boolean; pressureOpacity: boolean; color: string; erase: boolean; lockAlpha: boolean; smoothing: number; noise: number }
+export interface BrushOpts { tipId?: string; size: number; hardness: number; opacity: number; flow: number; spacing: number; roundness: number; angle: number; scatter: number; jitter: number; pressureSize: boolean; pressureOpacity: boolean; color: string; erase: boolean; lockAlpha: boolean; smoothing: number; noise: number }
 export const PRESETS: Record<string, Partial<BrushOpts> & { label: string }> = {
   soft: { label: 'Soft round', hardness: 0.1, spacing: 0.12, flow: 1, roundness: 1, angle: 0, scatter: 0, jitter: 0, noise: 0 },
   hard: { label: 'Hard round', hardness: 1, spacing: 0.1, flow: 1, roundness: 1, angle: 0, scatter: 0, jitter: 0, noise: 0 },
@@ -17,8 +17,12 @@ export const PRESETS: Record<string, Partial<BrushOpts> & { label: string }> = {
   ink: { label: 'Ink (pen pressure)', hardness: 1, spacing: 0.03, flow: 1, roundness: 1, angle: 0, scatter: 0, jitter: 0, noise: 0, pressureSize: true },
 }
 const tips = new Map<string, Cnv>()
-function tip(size: number, hardness: number, color: string, roundness: number): Cnv {
-  const s = Math.max(1, Math.round(size)), key = `${s}|${hardness.toFixed(2)}|${color}|${roundness.toFixed(2)}`; const hit = tips.get(key); if (hit) return hit
+/** Imported brush tips (.abr): white shape in the alpha channel, full size. */
+export const TIPS = new Map<string, Cnv>()
+function tip(size: number, hardness: number, color: string, roundness: number, tipId = ''): Cnv {
+  const s = Math.max(1, Math.round(size)), key = `${tipId}|${s}|${hardness.toFixed(2)}|${color}|${roundness.toFixed(2)}`; const hit = tips.get(key); if (hit) return hit
+  const img = tipId ? TIPS.get(tipId) : undefined
+  if (img) { const k = s / Math.max(img.width, img.height), tw = Math.max(1, Math.round(img.width * k)), th = Math.max(1, Math.round(img.height * k * roundness)), c = mk(Math.max(tw, th) + 2, Math.max(tw, th) + 2), g = ctxOf(c); g.drawImage(img, (c.width - tw) / 2, (c.height - th) / 2, tw, th); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height); if (tips.size > 40) tips.clear(); tips.set(key, c); return c }
   const c = mk(s + 2, s + 2), g = ctxOf(c), r = s / 2, [R, G, B] = hex2rgb(color), cx = (s + 2) / 2
   g.translate(cx, cx); g.scale(1, roundness); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r), h = Math.min(0.99, hardness)
   gr.addColorStop(0, `rgba(${R},${G},${B},1)`); gr.addColorStop(h, `rgba(${R},${G},${B},1)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`)
@@ -47,7 +51,7 @@ export class Stroke {
     let a = o.flow * (o.pressureOpacity ? 0.2 + 0.8 * pr : 1); if (o.noise) a *= 1 - o.noise * rnd() * 0.9
     const count = o.scatter > 1 ? 3 : 1
     for (let i = 0; i < count; i++) {
-      const sx = o.scatter ? (rnd() - 0.5) * 2 * o.scatter * o.size : 0, sy = o.scatter ? (rnd() - 0.5) * 2 * o.scatter * o.size : 0, ts = count > 1 ? size * 0.35 : size, t = tip(ts, o.hardness, o.erase || this.t.mask ? '#000000' : o.color, o.roundness)
+      const sx = o.scatter ? (rnd() - 0.5) * 2 * o.scatter * o.size : 0, sy = o.scatter ? (rnd() - 0.5) * 2 * o.scatter * o.size : 0, ts = count > 1 ? size * 0.35 : size, t = tip(ts, o.hardness, o.erase || this.t.mask ? '#000000' : o.color, o.roundness, o.tipId)
       g.save(); g.globalAlpha = Math.min(1, Math.max(0, a)); g.translate(x + sx, y + sy); if (o.angle || o.roundness < 1) g.rotate(o.angle * Math.PI / 180); g.drawImage(t, -t.width / 2, -t.height / 2); g.restore()
     }
     this.dirty = true

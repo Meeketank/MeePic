@@ -129,9 +129,11 @@ add('Edit', 'clear', 'Delete selected pixels', () => { clearSel(); commit('Delet
 add('Edit', 'strokesel', 'Stroke selection…', () => { const d = doc(); if (!d.sel) { toast('Make a selection first.'); return } dialog({ title: 'Stroke selection', fields: [{ key: 'w', label: 'Width', type: 'range', min: 1, max: 60, def: 6 }, { key: 'pos', label: 'Position', type: 'select', def: 'center', options: [['center', 'Centre'], ['outside', 'Outside'], ['inside', 'Inside']] }], onOk: (v) => { const t = target(); if (!t || t.mask) return; const big = selGrow(d.sel!, v.pos === 'outside' ? v.w : v.pos === 'center' ? v.w / 2 : 0), small = selGrow(d.sel!, v.pos === 'inside' ? -v.w : v.pos === 'center' ? -v.w / 2 : 0), ring = mk(d.w, d.h), rg = ctxOf(ring); rg.drawImage(big, 0, 0); rg.globalCompositeOperation = 'destination-out'; rg.drawImage(small, 0, 0); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = app.fg; rg.fillRect(0, 0, d.w, d.h); ctxOf(t.c).drawImage(ring, -t.l.x, -t.l.y); d.touch(t.l); commit('Stroke selection') } }) })
 add('Edit', 'remove', 'Remove selected object (fill from surroundings)', async () => { const d = doc(); if (!d.sel) { toast('Select what to remove first (Lasso, Quick Selection or Brush on a selection).'); return } const t = target(); if (!t || t.mask) return; busy(true, 'Filling…'); await nextFrame(); try { const hole = mk(t.c.width, t.c.height); ctxOf(hole).drawImage(selGrow(d.sel, 3), -t.l.x, -t.l.y); const out = inpaint(t.c, hole); ctxOf(t.c).drawImage(out, 0, 0); d.touch(t.l); d.sel = null; commit('Remove object') } finally { busy(false) } })
 add('Edit', 'transform', 'Free transform…', () => { app.tool = 'transform'; fire('tool'); app.tools.get('transform')!.activate?.() }, 'Ctrl+T')
-const flipLayer = (axis: 'h' | 'v') => { const l = doc().cur; if (!l || l.kind === 'adjust' || l.kind === 'group') return; const d = doc(), c = d.own(l), o = mk(c.width, c.height), g = ctxOf(o); axis === 'h' ? (g.translate(c.width, 0), g.scale(-1, 1)) : (g.translate(0, c.height), g.scale(1, -1)); g.drawImage(c, 0, 0); l.canvas = o; d.rasterize(l); if (l.mask) l.mask = null; d.touch(l); commit('Flip layer') }
-export function perspectiveDialog() {
-  const d = doc(), l = d.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer first.'); return }
+/** A Smart Object keeps its original only until it is rasterized, so ask before any command that would do that. */
+const okRaster = async (l: { smart?: unknown }) => !l.smart || confirmBox('Rasterize the Smart Object?', 'This turns it into plain pixels. You will no longer be able to scale or rotate it without losing quality. Undo brings it back.', 'Rasterize')
+const flipLayer = async (axis: 'h' | 'v') => { const l = doc().cur; if (!l || l.kind === 'adjust' || l.kind === 'group') return; if (!(await okRaster(l))) return; const d = doc(), c = d.own(l), o = mk(c.width, c.height), g = ctxOf(o); axis === 'h' ? (g.translate(c.width, 0), g.scale(-1, 1)) : (g.translate(0, c.height), g.scale(1, -1)); g.drawImage(c, 0, 0); l.canvas = o; d.rasterize(l); if (l.mask) l.mask = null; d.touch(l); commit('Flip layer') }
+export async function perspectiveDialog() {
+  const d = doc(), l = d.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer first.'); return } if (!(await okRaster(l))) return
   d.rasterize(l); const src = clone(d.own(l)), w = src.width, h = src.height
   const mkq = (v: Record<string, number>): [number, number][] => [[w * v.tlx! / 100, h * v.tly! / 100], [w * (1 + v.trx! / 100), h * v.try! / 100], [w * (1 + v.brx! / 100), h * (1 + v.bry! / 100)], [w * v.blx! / 100, h * (1 + v.bly! / 100)]]
   const R = (key: string, label: string) => ({ key, label, type: 'range' as const, min: -60, max: 60, step: 0.5, def: 0 })
@@ -223,7 +225,7 @@ for (const c of cmds) if (!c.keys && MORE_KEYS[c.id]) c.keys = MORE_KEYS[c.id]
 // On-device cut-out. The model files live on MeeBG (one cached copy for both apps); nothing about the picture leaves this device.
 const BG_BASE = () => localStorage.getItem('meepic-bg-base') || 'https://meebg.meeket.in/imgly/'
 export async function removeBackgroundAI() {
-  const d = doc(), l = d.cur; if (!l || l.kind === 'group' || l.kind === 'adjust') { toast('Pick a picture layer first.'); return }
+  const d = doc(), l = d.cur; if (!l || l.kind === 'group' || l.kind === 'adjust') { toast('Pick a picture layer first.'); return } if (!(await okRaster(l))) return
   d.rasterize(l); const src = clone(d.own(l)); busy(true, 'Loading the cut-out model (first time only, about 45 MB)')
   try {
     const { removeBackground } = await import('@imgly/background-removal')
@@ -249,3 +251,28 @@ export function addFilterLayer(type: string) {
 for (const [t, def] of Object.entries(FILTERS)) add('Smart filter', 'sf_' + t, def.group + ': ' + def.label, () => { addFilterLayer(t) })
 
 add('Layer', 'smart', 'Convert to Smart Object (lossless scaling and rotating)', () => { const l = doc().cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture layer first.'); return } if (l.smart) { toast('Already a Smart Object.'); return } doc().rasterize(l); l.smart = { src: clone(doc().own(l)), t: { sx: 1, sy: 1, rot: 0, skx: 0, sky: 0, flipX: false, flipY: false } }; l.name = l.name + ' (smart)'; commit('Smart Object'); fire('layers') })
+
+add('File', 'abr', 'Import brushes (.abr)…', async () => {
+  const [f] = await pickFiles('.abr'); if (!f) return
+  try {
+    const { parseAbr } = await import('./abr'), { addBrushTip, applyPreset } = await import('./tools'), tips = parseAbr(await f.arrayBuffer())
+    if (!tips.length) { toast('No sampled brushes found in that file. Round and soft brushes inside .abr files are not imported.'); return }
+    const stamp = Date.now().toString(36); let first = ''
+    tips.slice(0, 60).forEach((t, i) => { const c = mk(t.w, t.h), g = ctxOf(c), im = g.createImageData(t.w, t.h); for (let k = 0; k < t.w * t.h; k++) { im.data[k * 4] = 255; im.data[k * 4 + 1] = 255; im.data[k * 4 + 2] = 255; im.data[k * 4 + 3] = t.alpha[k]! } g.putImageData(im, 0, 0); const id = 'abr_' + stamp + '_' + i; if (!first) first = id; addBrushTip(id, t.name + ' (' + f.name.replace(/\.abr$/i, '') + ')', c, Math.max(0.05, Math.min(1.5, t.spacing / 100)), Math.min(200, Math.max(t.w, t.h))) })
+    app.tool = 'brush'; applyPreset(first); fire('tool'); toast(tips.length + ' brush tips added. Pick them in the Brush list.')
+  } catch (e) { console.error(e); toast('That brush file could not be read.') }
+})
+
+// Artboards: named frames on one big canvas. Each is a group that clips its layers to the frame; "Export artboards" saves each frame as its own PNG.
+function boards() { return doc().layers.filter((l) => l.board) }
+add('Layer', 'artboard', 'New artboard…', () => {
+  const d = doc(), bs = boards(), nextX = bs.length ? Math.max(...bs.map((b) => b.board!.x + b.board!.w)) + 100 : 0
+  void dialog({ title: 'New artboard', ok: 'Create', fields: [{ key: 'name', label: 'Name', type: 'text', def: 'Artboard ' + (bs.length + 1) }, { key: 'preset', label: 'Size', type: 'select', def: 'custom', options: [['custom', 'Custom'], ...SIZES.map(([n], i) => [String(i), n] as [string, string])] }, { key: 'w', label: 'Width (px)', type: 'number', def: 1080, min: 1, max: 12000 }, { key: 'h', label: 'Height (px)', type: 'number', def: 1080, min: 1, max: 12000 }, { key: 'bg', label: 'Background', type: 'color', def: '#ffffff' }],
+    onChange: (v) => { if (v.preset !== 'custom' && SIZES[+v.preset]) { v.w = SIZES[+v.preset]![1]; v.h = SIZES[+v.preset]![2] } },
+    onOk: (v) => { const w = Math.min(12000, Math.max(1, v.w | 0)), h = Math.min(12000, Math.max(1, v.h | 0)), x = bs.length ? nextX : 0, W = Math.max(d.w, x + w), H = Math.max(d.h, h); if (W > 20000 || H > 20000) { toast('The canvas would be too large. Keep artboards smaller or fewer.'); return } if (W !== d.w || H !== d.h) d.resize(W, H); const g = d.addGroup(v.name || 'Artboard'); g.parent = undefined; g.board = { x, y: 0, w, h, bg: v.bg }; commit('New artboard'); fire('layers') } })
+})
+add('File', 'exportboards', 'Export artboards (one PNG each)…', async () => {
+  const bs = boards(); if (!bs.length) { toast('Add an artboard first: Layer > New artboard.'); return }
+  busy(true, 'Exporting artboards')
+  try { for (const b of bs) { const B = b.board!, full = doc().render(1), c = mk(B.w, B.h); ctxOf(c).drawImage(full, -B.x, -B.y); const blob: Blob = await new Promise((res) => c.toBlob((x) => res(x!), 'image/png')); download(blob, (b.name || 'artboard') + '.png'); await new Promise((r) => setTimeout(r, 250)) } toast(bs.length + ' artboards saved') } finally { busy(false) }
+})
