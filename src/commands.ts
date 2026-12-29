@@ -166,7 +166,7 @@ add('Layer', 'viacut', 'Layer via cut (selection)', () => { const s = selOrAll()
 add('Layer', 'merge', 'Merge down', () => { if (doc().mergeDown(doc().active)) { commit('Merge down'); fire('layers') } else toast('Merge works on two picture layers, one above the other.') }, 'Ctrl+E')
 add('Layer', 'stamp', 'Stamp visible (new layer from everything)', () => { doc().stampVisible(); commit('Stamp visible'); fire('layers') }, 'Ctrl+Alt+Shift+E')
 add('Layer', 'flatten', 'Flatten image', () => { doc().flatten(); commit('Flatten'); fire('layers') })
-add('Layer', 'rasterize', 'Rasterize layer', () => { const l = doc().cur; if (l && (l.kind === 'text' || l.kind === 'shape')) { doc().rasterize(l); commit('Rasterize'); fire('layers') } })
+add('Layer', 'rasterize', 'Rasterize layer', () => { const l = doc().cur; if (l && (l.kind === 'text' || l.kind === 'shape' || l.smart)) { doc().rasterize(l); commit('Rasterize'); fire('layers') } })
 add('Layer', 'maskreveal', 'Add layer mask (reveal all)', () => addMask('reveal')); add('Layer', 'maskhide', 'Add layer mask (hide all)', () => addMask('hide')); add('Layer', 'maskdel', 'Delete layer mask', () => { const l = doc().cur; if (l?.mask) { l.mask = null; app.editMask = false; doc().touch(l); commit('Delete mask'); fire('layers') } })
 add('Layer', 'maskapply', 'Apply layer mask', () => { const l = doc().cur; if (!l?.mask || l.kind === 'adjust') return; const c = doc().own(l), g = ctxOf(c); g.globalCompositeOperation = 'destination-in'; g.drawImage(l.mask, 0, 0); l.mask = null; doc().touch(l); commit('Apply mask'); fire('layers') })
 add('Layer', 'maskinv', 'Invert layer mask', () => { const l = doc().cur; if (!l?.mask) return; const m = doc().ownMask(l), im = imgData(m); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255 - im.data[i]!; ctxOf(m).putImageData(im, 0, 0); doc().bumpMask(l); commit('Invert mask') })
@@ -229,7 +229,12 @@ export async function removeBackgroundAI() {
     const { removeBackground } = await import('@imgly/background-removal')
     const blob: Blob = await new Promise((res) => src.toBlob((b) => res(b!), 'image/png'))
     const out = await removeBackground(blob, { publicPath: BG_BASE(), model: 'isnet_quint8', device: 'cpu', progress: (k, c, t) => busy(true, k.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : 'Cutting out the subject') })
-    const bmp = await createImageBitmap(out), nc = mk(src.width, src.height), g = ctxOf(nc); g.drawImage(bmp, 0, 0, src.width, src.height)
+    const bmp = await createImageBitmap(out), ac = mk(src.width, src.height); ctxOf(ac).drawImage(bmp, 0, 0, src.width, src.height)
+    // Keep the photo's own colours under the new alpha, then re-estimate the edge from colour (hair) while the old background colour is still available.
+    const pic = ctxOf(src).getImageData(0, 0, src.width, src.height), am = ctxOf(ac).getImageData(0, 0, src.width, src.height).data
+    for (let i = 3; i < pic.data.length; i += 4) pic.data[i] = Math.min(pic.data[i]!, am[i]!)
+    applyFilter(pic, 'refineEdges', { band: Math.max(4, Math.round(Math.max(src.width, src.height) / 160)), shift: 0, feather: 0, detail: 0.7, decontaminate: 0.9 })
+    const nc = mk(src.width, src.height); ctxOf(nc).putImageData(pic, 0, 0)
     l.canvas = nc; d.touch(l); commit('Remove background'); toast('Background removed. For hair and fine edges, MeeBG has stronger tools.')
   } catch (e) { toast('The cut-out model could not load. Check your connection and try again.'); console.error(e) } finally { busy(false) }
 }
@@ -242,3 +247,5 @@ export function addFilterLayer(type: string) {
   const def = FILTERS[type]!; const l = doc().addAdjust('f:' + type, def.def, def.label + ' (smart)'); l.x = 0; l.y = 0; commit('Add ' + def.label); fire('layers'); fire('props-focus'); return l
 }
 for (const [t, def] of Object.entries(FILTERS)) add('Smart filter', 'sf_' + t, def.group + ': ' + def.label, () => { addFilterLayer(t) })
+
+add('Layer', 'smart', 'Convert to Smart Object (lossless scaling and rotating)', () => { const l = doc().cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture layer first.'); return } if (l.smart) { toast('Already a Smart Object.'); return } doc().rasterize(l); l.smart = { src: clone(doc().own(l)), t: { sx: 1, sy: 1, rot: 0, skx: 0, sky: 0, flipX: false, flipY: false } }; l.name = l.name + ' (smart)'; commit('Smart Object'); fire('layers') })

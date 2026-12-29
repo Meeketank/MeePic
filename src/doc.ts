@@ -11,7 +11,7 @@ export type Kind = 'raster' | 'text' | 'shape' | 'adjust' | 'group'
 export interface Layer {
   id: string; name: string; kind: Kind; visible: boolean; opacity: number; fill: number; blend: Blend; locked: boolean
   x: number; y: number; canvas: Cnv; mask: Cnv | null; maskOn: boolean; clip: boolean; styles: LayerStyle[]
-  text?: TextSpec; shape?: ShapeSpec; adjust?: { type: string; params: Params }; parent?: string; collapsed?: boolean; label?: string; ver: number
+  text?: TextSpec; shape?: ShapeSpec; adjust?: { type: string; params: Params }; parent?: string; smart?: { src: Cnv; t: import('./ops').Affine }; collapsed?: boolean; label?: string; ver: number
 }
 let nid = 1
 export const uid = () => 'L' + (nid++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -51,7 +51,7 @@ export class Doc {
   own(l: Layer): Cnv { if (frozen.has(l.canvas)) { l.canvas = clone(l.canvas) } return l.canvas }
   ownMask(l: Layer): Cnv { if (l.mask && frozen.has(l.mask)) l.mask = clone(l.mask); return l.mask! }
   /** Text and shape layers become plain pixels as soon as they are painted on. */
-  rasterize(l: Layer) { if (l.kind === 'text' || l.kind === 'shape') { l.kind = 'raster'; delete l.text; delete l.shape } }
+  rasterize(l: Layer) { delete l.smart; if (l.kind === 'text' || l.kind === 'shape') { l.kind = 'raster'; delete l.text; delete l.shape } }
   remove(id: string) { const l = this.byId(id); if (!l) return; const kids = this.layers.filter((k) => k.parent === id); this.layers = this.layers.filter((k) => k.id !== id && !kids.includes(k)); this.active = this.layers[Math.min(this.layers.length - 1, Math.max(0, this.layers.indexOf(l) - 1))]?.id ?? '' }
   move(id: string, dir: 1 | -1 | 'top' | 'bottom') {
     const i = this.layers.findIndex((l) => l.id === id); if (i < 0) return; const [l] = this.layers.splice(i, 1)

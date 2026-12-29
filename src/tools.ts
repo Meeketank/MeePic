@@ -24,6 +24,7 @@ export function target(forMask = app.editMask): Target | null {
   if (l.kind === 'group') { toast('Pick a layer inside the group to paint.'); return null }
   if (forMask || l.kind === 'adjust') { if (!l.mask) { if (l.kind === 'adjust') { l.mask = mk(d.w, d.h); const g = ctxOf(l.mask); g.fillStyle = '#fff'; g.fillRect(0, 0, d.w, d.h); l.x = 0; l.y = 0 } else return null } const m = d.ownMask(l); return { l, c: m, mask: true } }
   if (!l.visible) { toast('This layer is hidden. Turn it on to paint.'); return null }
+  if (l.smart) { toast('This is a Smart Object. Use Layer > Rasterize layer to paint on it.'); return null }
   d.rasterize(l); cover(l); return { l, c: d.own(l), mask: false }
 }
 const selOp = (p: P): SelOp => { const m = opt<string>('marquee', 'mode') as SelOp; return p.shift && p.alt ? 'intersect' : p.shift ? 'add' : p.alt ? 'subtract' : m }
@@ -284,8 +285,8 @@ export const xf = { on: false, t: { sx: 1, sy: 1, rot: 0, skx: 0, sky: 0, flipX:
 export function beginTransform() {
   const l = app.doc.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer to transform.'); return false }
   if (l.locked) { toast('This layer is locked.'); return false }
-  xf.layer = l; xf.t = { sx: 1, sy: 1, rot: 0, skx: 0, sky: 0, flipX: false, flipY: false }; xf.bw = l.canvas.width; xf.bh = l.canvas.height; xf.cx = l.x + l.canvas.width / 2; xf.cy = l.y + l.canvas.height / 2
-  const k = Math.min(1, 1000 / Math.max(l.canvas.width, l.canvas.height)); xf.scale = k; xf.proxy = k < 1 ? (() => { const c = mk(l.canvas.width * k, l.canvas.height * k); ctxOf(c).drawImage(l.canvas, 0, 0, c.width, c.height); return c })() : l.canvas; xf.on = true; return true
+  const base = l.smart?.src ?? l.canvas; xf.layer = l; xf.t = l.smart ? { ...l.smart.t } : { sx: 1, sy: 1, rot: 0, skx: 0, sky: 0, flipX: false, flipY: false }; xf.bw = base.width; xf.bh = base.height; xf.cx = l.x + l.canvas.width / 2; xf.cy = l.y + l.canvas.height / 2
+  const k = Math.min(1, 1000 / Math.max(base.width, base.height)); xf.scale = k; xf.proxy = k < 1 ? (() => { const c = mk(base.width * k, base.height * k); ctxOf(c).drawImage(base, 0, 0, c.width, c.height); return c })() : base; xf.on = true; return true
 }
 function xfPreview() {
   const l = xf.layer!, b = bake(xf.proxy!, xf.t), w = b.canvas.width / xf.scale, h = b.canvas.height / xf.scale
@@ -293,7 +294,7 @@ function xfPreview() {
 }
 export function setXf(patch: Partial<Affine> & { cx?: number; cy?: number }) { if (!xf.on) return; Object.assign(xf.t, patch); if (patch.cx !== undefined) xf.cx = patch.cx; if (patch.cy !== undefined) xf.cy = patch.cy; xfPreview(); fire('xf') }
 export function applyTransform() {
-  if (!xf.on || !xf.layer) return; const l = xf.layer, d = app.doc; d.rasterize(l); const b = bake(d.own(l), xf.t); l.canvas = b.canvas; l.x = Math.round(xf.cx - b.canvas.width / 2); l.y = Math.round(xf.cy - b.canvas.height / 2); if (l.mask) l.mask = null; d.touch(l); xf.on = false; xf.layer = null; app.override = undefined; commit('Transform'); fire('layers')
+  if (!xf.on || !xf.layer) return; const l = xf.layer, d = app.doc; if (!l.smart) d.rasterize(l); const b = bake(l.smart ? l.smart.src : d.own(l), xf.t); if (l.smart) l.smart.t = { ...xf.t }; l.canvas = b.canvas; l.x = Math.round(xf.cx - b.canvas.width / 2); l.y = Math.round(xf.cy - b.canvas.height / 2); if (l.mask) l.mask = null; d.touch(l); xf.on = false; xf.layer = null; app.override = undefined; commit('Transform'); fire('layers')
 }
 export function cancelTransform() { xf.on = false; xf.layer = null; app.override = undefined; invalidate(); redraw() }
 const xfCorners = () => { const t = xf.t, a = t.rot * Math.PI / 180, hw = xf.bw * t.sx / 2, hh = xf.bh * t.sy / 2, tx = Math.tan(t.skx * Math.PI / 180), ty = Math.tan(t.sky * Math.PI / 180); return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => { const sx = x! + tx * y!, sy = y! + ty * x!; return [xf.cx + sx * Math.cos(a) - sy * Math.sin(a), xf.cy + sx * Math.sin(a) + sy * Math.cos(a)] as [number, number] }) }

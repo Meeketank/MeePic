@@ -43,7 +43,7 @@ export function docFromImage(c: Cnv, name = 'Photo'): Doc { const d = new Doc(c.
 export async function writeMeePic(d: Doc): Promise<Blob> {
   const blobs: Blob[] = [], put = async (c: Cnv | null) => { if (!c) return -1; blobs.push(await pngBlob(c)); return blobs.length - 1 }
   const layers = []
-  for (const l of d.layers) layers.push({ ...l, canvas: await put(l.canvas), mask: await put(l.mask), adjust: l.adjust && { type: l.adjust.type, params: JSON.parse(JSON.stringify(l.adjust.params, (_k, v) => (v instanceof Float32Array ? { __f32: Array.from(v) } : v))) } })
+  for (const l of d.layers) layers.push({ ...l, canvas: await put(l.canvas), mask: await put(l.mask), smart: l.smart ? { t: l.smart.t, src: await put(l.smart.src) } : undefined, adjust: l.adjust && { type: l.adjust.type, params: JSON.parse(JSON.stringify(l.adjust.params, (_k, v) => (v instanceof Float32Array ? { __f32: Array.from(v) } : v))) } })
   const sel = await put(d.sel)
   const meta = JSON.stringify({ v: 1, w: d.w, h: d.h, name: d.name, active: d.active, layers, sel, guides: d.guides }), enc = new TextEncoder().encode(meta), parts: BlobPart[] = [new TextEncoder().encode('MEEPIC1\n'), u32(enc.length), enc]
   for (const b of blobs) { parts.push(u32(b.size), b) }
@@ -55,7 +55,7 @@ export async function readMeePic(buf: ArrayBuffer): Promise<Doc> {
   const jl = dv.getUint32(8), meta = JSON.parse(new TextDecoder().decode(u.subarray(12, 12 + jl))); let p = 12 + jl; const cs: Cnv[] = []
   while (p + 4 <= u.length) { const n = dv.getUint32(p); p += 4; cs.push(await decodeImage(new Blob([u.slice(p, p + n)], { type: 'image/png' }))); p += n }
   const d = new Doc(meta.w, meta.h); d.name = meta.name ?? 'Untitled'
-  d.layers = meta.layers.map((l: any) => { const adj = l.adjust && { type: l.adjust.type, params: JSON.parse(JSON.stringify(l.adjust.params), (_k, v) => (v && v.__f32 ? Float32Array.from(v.__f32) : v)) }; return { ...l, canvas: l.canvas >= 0 ? cs[l.canvas]! : mk(1, 1), mask: l.mask >= 0 ? cs[l.mask]! : null, adjust: adj, ver: 0 } as Layer })
+  d.layers = meta.layers.map((l: any) => { const adj = l.adjust && { type: l.adjust.type, params: JSON.parse(JSON.stringify(l.adjust.params), (_k, v) => (v && v.__f32 ? Float32Array.from(v.__f32) : v)) }; return { ...l, canvas: l.canvas >= 0 ? cs[l.canvas]! : mk(1, 1), mask: l.mask >= 0 ? cs[l.mask]! : null, adjust: adj, smart: l.smart && l.smart.src >= 0 ? { t: l.smart.t, src: cs[l.smart.src]! } : undefined, ver: 0 } as Layer })
   d.active = meta.active || d.layers[d.layers.length - 1]?.id || ''; d.sel = meta.sel >= 0 ? cs[meta.sel]! : null; d.guides = meta.guides ?? []; d.commit('Open'); d.dirty = false; return d
 }
 

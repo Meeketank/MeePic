@@ -11,7 +11,7 @@ import { h, $, popMenu, toastMsg, pickFiles, dialog, sheet, busy, nextFrame, esc
 import { icon } from './icons'
 import { saveLocal, listLocal, getLocal, delLocal } from './store'
 import { listDrive, saveDrive, readDrive, savePreview, DriveError } from './drive'
-import { applyTransform, applyCrop, xf, crop, setCloneSource } from './tools'
+import { applyTransform, setXf, applyCrop, xf, crop, setCloneSource } from './tools'
 import { writeMeePic, openAny } from './formats'
 import apps from './apps.json'
 
@@ -214,4 +214,4 @@ const splash = $('splash'); setTimeout(() => { splash.classList.add('out'); setT
 { const o = new URLSearchParams(location.search).get('open'); if (o && /^[\w-]{10,}$/.test(o)) void openFromLink(o); else { const p = sessionStorage.getItem('meepic.pendingOpen'); if (p) { sessionStorage.removeItem('meepic.pendingOpen'); void openFromLink(p, false) } } }
 void renderRecent(); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => undefined)
 if (location.hash === '#edit') { /* a reload in the editor goes to the start page where recent pictures wait */ history.replaceState(null, '', location.pathname) }
-;(window as any).__meepic = { fmt: () => import('./formats'), app, newDoc, setDoc, openFiles, cmds, selectTool, toScreen, applyCrop, applyTransform, pasteFromClipboard, fire, LOOKS }
+;(window as any).__meepic = { fmt: () => import('./formats'), app, newDoc, setDoc, openFiles, cmds, selectTool, toScreen, applyCrop, applyTransform, setXf, pasteFromClipboard, fire, LOOKS }

@@ -343,6 +343,7 @@ function noiseField(seed: number) {
 }
 
 export const FILTERS: Record<string, { label: string; group: string; def: Params; ranges?: Record<string, [number, number, number]> }> = {
+  refineEdges: { label: 'Refine edges and hair', group: 'Edges', def: { band: 10, shift: 0, feather: 0, detail: 0.7, decontaminate: 0.9 }, ranges: { band: [2, 60, 1], shift: [-20, 20, 0.5], feather: [0, 20, 0.5], detail: [0, 1, 0.05], decontaminate: [0, 1, 0.05] } },
   gaussianBlur: { label: 'Gaussian Blur', group: 'Blur', def: { radius: 6 }, ranges: { radius: [0.5, 80, 0.5] } },
   boxBlur: { label: 'Box Blur', group: 'Blur', def: { radius: 5 }, ranges: { radius: [1, 60, 1] } },
   motionBlur: { label: 'Motion Blur', group: 'Blur', def: { distance: 20, angle: 0 }, ranges: { distance: [2, 150, 1], angle: [-180, 180, 1] } },
@@ -381,6 +382,7 @@ export const FILTERS: Record<string, { label: string; group: string; def: Params
 export function applyFilter(img: Px, type: string, p: Params): void {
   const { width: w, height: h, data: d } = img
   switch (type) {
+    case 'refineEdges': refineEdges(img, p); break
     case 'gaussianBlur': gaussian(img, p.radius); break
     case 'boxBlur': boxBlur(img, p.radius); break
     case 'motionBlur': motion(img, p.distance, p.angle); break
@@ -480,3 +482,32 @@ export function applyFilter(img: Px, type: string, p: Params): void {
 
 const SCALE_KEYS = new Set(['radius', 'distance', 'size', 'amplitude', 'wavelength', 'shift', 'detail', 'blur', 'scale', 'rings'])
 export function scaleParams(p: Params, k: number): Params { const o: Params = { ...p }; for (const key of Object.keys(o)) if (SCALE_KEYS.has(key) && typeof o[key] === 'number' && key !== 'rings') o[key] = o[key] * k; return o }
+
+/** Cut-out refinement: grow or shrink the edge, re-estimate fractional alpha in a band from colour (hair, fur), remove the old background colour from edge pixels, feather. Needs the colour that was behind the subject to still be in the transparent pixels; if it is not, only the shift, feather and colour clean-up run. */
+function chan(img: Px, f: (i: number) => [number, number, number, number]): Px { const n = img.width * img.height, d = new Uint8ClampedArray(n * 4); for (let i = 0; i < n; i++) { const v = f(i); d[i * 4] = v[0]; d[i * 4 + 1] = v[1]; d[i * 4 + 2] = v[2]; d[i * 4 + 3] = v[3] } return { width: img.width, height: img.height, data: d } as Px }
+export function refineEdges(img: Px, p: Params) {
+  const { width: w, height: h, data: d } = img, n = w * h, band = Math.max(1, p.band)
+  let a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = d[i * 4 + 3]! / 255
+  const soft = (arr: Float32Array, sigma: number) => { const t = chan(img, (i) => [arr[i]! * 255, 0, 0, 255]); gaussian(t, sigma); const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = t.data[i * 4]! / 255; return o }
+  if (p.shift) { const b = soft(a, Math.abs(p.shift) / 2 + 0.3); for (let i = 0; i < n; i++) a[i] = Math.max(0, Math.min(1, p.shift > 0 ? b[i]! * 2 : b[i]! * 2 - 1)) }
+  const near = soft(a, band / 2), inBand = (i: number) => near[i]! > 0.02 && near[i]! < 0.98
+  // colour of the subject (FG) and of what was behind it (BG), spread into the band
+  const fg = chan(img, (i) => [d[i * 4]!, d[i * 4 + 1]!, d[i * 4 + 2]!, a[i]! > 0.97 ? 255 : 0]); gaussian(fg, band)
+  const bg = chan(img, (i) => [d[i * 4]!, d[i * 4 + 1]!, d[i * 4 + 2]!, d[i * 4 + 3]! < 8 && (d[i * 4]! + d[i * 4 + 1]! + d[i * 4 + 2]!) > 6 ? 255 : 0]); gaussian(bg, band)
+  const out = new Float32Array(a)
+  for (let i = 0; i < n; i++) {
+    if (!inBand(i)) continue
+    const q = i * 4, hasF = fg.data[q + 3]! > 12, hasB = bg.data[q + 3]! > 12
+    const I = [d[q]!, d[q + 1]!, d[q + 2]!], F = [fg.data[q]!, fg.data[q + 1]!, fg.data[q + 2]!], B = [bg.data[q]!, bg.data[q + 1]!, bg.data[q + 2]!]
+    let al = a[i]!
+    if (hasF && hasB) {
+      const dx = F[0]! - B[0]!, dy = F[1]! - B[1]!, dz = F[2]! - B[2]!, den = dx * dx + dy * dy + dz * dz
+      if (den > 900) { const est = Math.max(0, Math.min(1, ((I[0]! - B[0]!) * dx + (I[1]! - B[1]!) * dy + (I[2]! - B[2]!) * dz) / den)); al = al + (est - al) * p.detail }
+    }
+    out[i] = al
+    if (hasF && p.decontaminate > 0 && al < 0.98) { const k = p.decontaminate * (1 - al); d[q] = I[0]! + (F[0]! - I[0]!) * k; d[q + 1] = I[1]! + (F[1]! - I[1]!) * k; d[q + 2] = I[2]! + (F[2]! - I[2]!) * k }
+  }
+  a = out
+  if (p.feather > 0) a = soft(a, p.feather / 2)
+  for (let i = 0; i < n; i++) d[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, a[i]!)) * 255)
+}
