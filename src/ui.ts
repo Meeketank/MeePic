@@ -1,5 +1,5 @@
 // Panels: toolbox, options bar, layers, adjustments, filters, properties, history, colour.
-import { app, on, opt, setOpt, commit, invalidate, fire, redraw, useColor, toast, type OptDef } from './app'
+import { app, on, opt, setOpt, commit, invalidate, fire, redraw, toScreen, useColor, toast, type OptDef } from './app'
 import { h, $, fieldsEl, dialog, pickFiles, type Field } from './ui-kit'
 import { icon } from './icons'
 import { BLENDS, type Layer } from './doc'
@@ -253,3 +253,20 @@ function colorPanel(body: HTMLElement) {
   if ('EyeDropper' in window) body.append(h('button', { class: 'btn sm', onclick: async () => { try { const r = await new (window as any).EyeDropper().open(); app.fg = r.sRGBHex; useColor(r.sRGBHex); fire('color') } catch { /* cancelled */ } } }, 'Pick a colour from anywhere on screen'))
 }
 void crop; void cancelTransform; void ADJUSTMENTS
+
+// Type straight on the picture: an invisible textarea sits over the text layer. The canvas draws the glyphs, this only supplies caret, selection and keyboard.
+let inl: HTMLTextAreaElement | null = null, inlId = ''
+function inlineLoop() {
+  const d = app.doc, l = d?.cur, on = !!d && app.tool === 'text' && l?.kind === 'text' && !!l.text && !xf.on && !document.getElementById('modal')?.classList.contains('on')
+  if (on && l) {
+    const t = l.text!
+    if (!inl) { inl = document.createElement('textarea'); inl.className = 'inl'; inl.setAttribute('aria-label', 'Type on the picture'); document.getElementById('stage')!.append(inl); inl.addEventListener('input', () => { const c = app.doc.cur; if (!c?.text) return; c.text.text = inl!.value; app.doc.refresh(c); invalidate(); commitSoon('Edit text') }); inl.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { inl!.blur() } }) }
+    if (inlId !== l.id) { inlId = l.id; inl.value = t.text }
+    else if (document.activeElement !== inl && inl.value !== t.text) inl.value = t.text
+    const pad = t.size * 0.3 + t.strokeW + (t.bg ? t.bgPad : 0), [sx, sy] = toScreen(l.x + pad, l.y + pad), z = app.zoom, w = Math.max(40, (t.boxW || l.canvas.width - pad * 2) * z + 8), h = Math.max(t.size * t.lineHeight * z, l.canvas.height * z - pad * 2 * z)
+    const s = inl.style; s.display = 'block'; s.left = sx + 'px'; s.top = sy + 'px'; s.width = w + 'px'; s.height = h + 'px'; s.font = `${t.italic ? 'italic ' : ''}${t.weight} ${t.size * z}px "${t.font}", sans-serif`; s.lineHeight = String(t.lineHeight); s.textAlign = t.align === 'justify' ? 'left' : t.align; s.caretColor = t.color; s.letterSpacing = (t.tracking * t.size / 1000 * z) + 'px'; s.pointerEvents = 'none'
+  } else if (inl) { inl.style.display = 'none'; if (document.activeElement === inl) inl.blur() }
+  requestAnimationFrame(inlineLoop)
+}
+requestAnimationFrame(inlineLoop)
+on((w) => { if (w === 'props-focus') setTimeout(() => { if (inl && app.tool === 'text') { inl.style.pointerEvents = 'none'; inl.focus() } }, 80) })

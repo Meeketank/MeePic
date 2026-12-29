@@ -204,7 +204,7 @@ reg({ id: 'bucket', label: 'Paint Bucket', key: 'K', group: 'Paint', icon: 'buck
 function shiftSel(l: Layer): Cnv { const o = mk(l.canvas.width, l.canvas.height); ctxOf(o).drawImage(app.doc.sel!, -l.x, -l.y); return o }
 
 // ---------- text ----------
-reg({ id: 'text', label: 'Text', key: 'T', group: 'Type', icon: 'text', hint: 'Tap to add text. Tap text to edit it in the Properties panel.', opts: [],
+reg({ id: 'text', label: 'Text', key: 'T', group: 'Type', icon: 'text', hint: 'Tap to add text, then type right on the picture. Style it in Properties.', opts: [],
   down(p) { const hit = layerAt(p.x, p.y, false); if (hit?.kind === 'text' && hit.text) { app.doc.active = hit.id; fire('layers'); fire('props-focus'); return } const l = app.doc.addText({ color: app.fg === '#ffffff' || app.fg === '#111111' ? app.fg : app.fg, size: Math.round(app.doc.w / 12), text: 'Your text' }, Math.round(p.x), Math.round(p.y)); l.x = Math.round(p.x); l.y = Math.round(p.y - l.canvas.height / 2); commit('Add text'); fire('layers'); fire('props-focus') } })
 // ---------- shapes ----------
 export const SHAPES: [ShapeSpec['kind'], string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line'], ['arrow', 'Arrow'], ['heart', 'Heart'], ['bubble', 'Speech bubble'], ['ring', 'Ring'], ['cross', 'Cross'], ['diamond', 'Diamond']]

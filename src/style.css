@@ -105,3 +105,5 @@ textarea{width:100%;padding:8px;resize:vertical;margin-bottom:8px}
 .row{display:flex;gap:6px;margin:6px 0;align-items:center}.row .inp{flex:1;min-width:0}
 #menu .mi span{white-space:nowrap}#menu{overflow-y:auto}
 @media (max-width:420px){.hnav{gap:6px;padding-left:12px;padding-right:12px}.hnav .btn{padding:8px 10px;font-size:.85rem;white-space:nowrap}.hnav .brand span{font-size:1rem}}
+.inl{position:absolute;display:none;margin:0;padding:0;border:1px dashed var(--acc);background:transparent;color:transparent;resize:none;overflow:hidden;z-index:5;outline:none;white-space:pre;-webkit-text-fill-color:transparent}
+.inl::selection{background:rgba(37,99,235,.35)}
