@@ -1,6 +1,7 @@
 // Opening and saving files: images, SVG, PSD (layers), the native .meepic file, and flat exports (PNG, JPEG, WebP, BMP, ICO, SVG, PDF, PSD).
 import { Doc, uid, type Layer, type Kind, type Blend } from './doc'
-import { mk, ctxOf, imgData, type Cnv } from './raster'
+import { mk, ctxOf, imgData, clone, type Cnv } from './raster'
+import { applyAdjust } from './pixels'
 
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 export const maxSide = () => (isTouch() ? 3200 : 8000)
@@ -68,6 +69,10 @@ export function writePsd(d: Doc): Blob {
   const pix = d.layers.filter((l) => l.kind !== 'group' && l.kind !== 'adjust'), recs: number[] = [], chans: Uint8Array[] = []
   const rec = (n: number) => recs.push((n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255)
   const r16 = (n: number) => recs.push((n >> 8) & 255, n & 255)
+  // PSD adjustment layers would need Photoshop's own records, so bake each visible one into the pixel layers beneath it.
+  const orig = new Map<typeof pix[number], Cnv>()
+  d.layers.forEach((a, ia) => { if (a.kind !== 'adjust' || !a.visible || !a.adjust) return; for (const l of pix.filter((q) => d.layers.indexOf(q) < ia && (!a.parent || q.parent === a.parent))) { const src = orig.get(l) ?? l.canvas; if (!orig.has(l)) orig.set(l, src); const c = clone(l.canvas), g = ctxOf(c), im = g.getImageData(0, 0, c.width, c.height); applyAdjust(im, a.adjust.type, a.adjust.params); g.putImageData(im, 0, 0); l.canvas = c } })
+  try {
   for (const l of pix) {
     const b = l.mask && l.maskOn ? maskedCanvas(l) : l.canvas, w = b.width, h = b.height, im = imgData(b).data, planes = [0, 1, 2, 3].map((c) => { const p = new Uint8Array(w * h + 2); p[0] = 0; p[1] = 0; for (let i = 0; i < w * h; i++) p[i + 2] = im[i * 4 + c]!; return p })
     rec(l.y); rec(l.x); rec(l.y + h); rec(l.x + w); r16(4); const ids = [0, 1, 2, -1]; ids.forEach((id, i) => { r16(id & 0xffff); rec(planes[i]!.length) }); chans.push(...planes)
@@ -75,6 +80,7 @@ export function writePsd(d: Doc): Blob {
     recs.push(Math.round(l.opacity * 255), l.clip ? 1 : 0, l.visible ? 0 : 2, 0)
     const nm = Array.from(l.name.slice(0, 31)).map((c) => c.charCodeAt(0) & 255), padN = (4 - ((nm.length + 1) % 4)) % 4; rec(4 + 4 + nm.length + 1 + padN); rec(0); rec(0); recs.push(nm.length, ...nm, ...new Array(padN).fill(0))
   }
+  } finally { orig.forEach((c, l) => { l.canvas = c }) }
   const layerBytes = recs.length + chans.reduce((s, c) => s + c.length, 0) + 2; const infoLen = layerBytes + (layerBytes % 2)
   const merged = imgData(d.render(1)).data, plane = (c: number) => { const p = new Uint8Array(d.w * d.h); for (let i = 0; i < d.w * d.h; i++) p[i] = merged[i * 4 + c]!; return p }
   w32(infoLen + 4 + 4); w32(infoLen); w16(-pix.length & 0xffff); flush(); parts.push(new Uint8Array(recs)); for (const c of chans) parts.push(c as BlobPart); if (layerBytes % 2) parts.push(new Uint8Array(1)); w32(0); flush()

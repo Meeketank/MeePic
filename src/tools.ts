@@ -178,9 +178,9 @@ export function applyPatch(poly: [number, number][], dx: number, dy: number): bo
   g.putImageData(dst, x0, y0); app.doc.touch(t.l); return true
 }
 reg({ id: 'patch', label: 'Patch', key: 'J', group: 'Retouch', icon: 'heal', hint: 'Draw round the flaw. Then drag the outline onto clean texture.', opts: [],
-  down(p) { if (patch.length > 2 && inPoly(patch, p.x, p.y)) { patchPh = 'drag'; patchStart = [p.x, p.y]; patchOff = [0, 0] } else { patchPh = 'draw'; patch = [[p.x, p.y]] } },
+  down(p) { const nearP = patch.length > 2 && (inPoly(patch, p.x, p.y) || patch.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 30 / app.zoom)); if (nearP) { patchPh = 'drag'; patchStart = [p.x, p.y]; patchOff = [0, 0] } else { patchPh = 'draw'; patch = [[p.x, p.y]] } },
   move(p) { if (patchPh === 'draw') patch.push([p.x, p.y]); else if (patchPh === 'drag') patchOff = [p.x - patchStart[0], p.y - patchStart[1]]; redraw() },
-  up() { if (patchPh === 'draw') { if (patch.length < 3) patch = [] } else if (patchPh === 'drag') { if (Math.hypot(patchOff[0], patchOff[1]) > 2 && applyPatch(patch, patchOff[0], patchOff[1])) { commit('Patch'); patch = [] } patchOff = [0, 0] } patchPh = ''; redraw(); invalidate() },
+  up() { if (patchPh === 'draw') { if (patch.length < 3) patch = []; else toast('Now drag the outline onto clean texture. Esc to start over.') } else if (patchPh === 'drag') { if (Math.hypot(patchOff[0], patchOff[1]) > 2 && applyPatch(patch, patchOff[0], patchOff[1])) { commit('Patch'); patch = [] } patchOff = [0, 0] } patchPh = ''; redraw(); invalidate() },
   cancel() { patch = []; redraw() }, deactivate() { patch = [] },
   overlay(g) { if (patch.length) { drawPath(g, patch.map(([x, y]) => [x + patchOff[0], y + patchOff[1]] as [number, number]), true); if (patchOff[0] || patchOff[1]) { g.setLineDash([5, 4]); drawPath(g, patch, true); g.setLineDash([]) } } } })
 reg({ id: 'redeye', label: 'Red Eye', key: 'Y', group: 'Retouch', icon: 'redeye', hint: 'Drag a box around the red eye.', opts: [],
@@ -242,9 +242,10 @@ reg({ id: 'crop', label: 'Crop', key: 'C', group: 'Basic', icon: 'crop', hint: '
     const r = crop.r, s = crop.start; if (!r || !s || !crop.mode) return; const dx = p.x - s.x, dy = p.y - s.y, o = s.r as typeof r, ar = aspect(), m = crop.mode
     if (m === 'move') { r.x = o.x + dx; r.y = o.y + dy } else if (m === 'new') { r.x = Math.min(s.x, p.x); r.y = Math.min(s.y, p.y); r.w = Math.abs(p.x - s.x); r.h = ar ? r.w / ar : Math.abs(p.y - s.y); if (ar && p.y < s.y) r.y = s.y - r.h }
     else { let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h; if (m.includes('w')) x0 += dx; if (m.includes('e')) x1 += dx; if (m.includes('n')) y0 += dy; if (m.includes('s')) y1 += dy; r.x = Math.min(x0, x1); r.y = Math.min(y0, y1); r.w = Math.abs(x1 - x0); r.h = Math.abs(y1 - y0); if (ar) { if (m === 'n' || m === 's') r.w = r.h * ar; else r.h = r.w / ar } }
+    { const D = app.doc, x0 = Math.max(0, r.x), y0 = Math.max(0, r.y), x1 = Math.min(D.w, r.x + r.w), y1 = Math.min(D.h, r.y + r.h); if (m === 'move') { r.x = Math.max(0, Math.min(D.w - r.w, r.x)); r.y = Math.max(0, Math.min(D.h - r.h, r.y)) } else { r.x = x0; r.y = y0; r.w = Math.max(1, x1 - x0); r.h = Math.max(1, y1 - y0) } }
     redraw()
   }, up() { if (crop.r && crop.r.w < 4) crop.r = { x: 0, y: 0, w: app.doc.w, h: app.doc.h }; crop.mode = '' },
-  enter() { applyCrop() }, cancel() { crop.r = { x: 0, y: 0, w: app.doc.w, h: app.doc.h }; redraw() },
+  enter() { applyCrop() }, cancel() { crop.r = null; app.tool = 'move'; fire('tool'); redraw() },
   overlay(g) {
     const r = crop.r; if (!r) return; const [sx, sy] = toScreen(r.x, r.y), w = r.w * app.zoom, h = r.h * app.zoom, [dx, dy] = toScreen(0, 0)
     g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.rect(dx, dy, app.doc.w * app.zoom, app.doc.h * app.zoom); g.rect(sx, sy, w, h); g.fill('evenodd')

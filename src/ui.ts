@@ -180,7 +180,7 @@ function propsPanel(body: HTMLElement) {
   body.append(h('h4', {}, l.name + ' (' + l.kind + ')'))
   const live = (label: string) => { d.touch(l); invalidate(); commitSoon(label) }
   if (l.kind === 'adjust' && l.adjust) {
-    const p = l.adjust.params; if (l.adjust.type === 'curves') body.append(curvesEditor(l)); else if (l.adjust.type === 'lut') body.append(h('p', { class: 'note' }, 'Colour lookup: ' + (p.name || 'no file') + '. Add a .cube file from the Adjust tab.'), fieldsEl([{ key: 'amount', label: 'Amount', type: 'range', min: 0, max: 100, step: 1, def: 100 }], p, () => live('Colour lookup')))
+    const p = l.adjust.params; if (['levels', 'curves', 'exposure', 'brightnessContrast'].includes(l.adjust.type)) body.append(h('p', { class: 'note' }, 'Histogram of the whole picture'), histogram()); if (l.adjust.type === 'curves') body.append(curvesEditor(l)); else if (l.adjust.type === 'lut') body.append(h('p', { class: 'note' }, 'Colour lookup: ' + (p.name || 'no file') + '. Add a .cube file from the Adjust tab.'), fieldsEl([{ key: 'amount', label: 'Amount', type: 'range', min: 0, max: 100, step: 1, def: 100 }], p, () => live('Colour lookup')))
     else body.append(fieldsEl(paramFields(l.adjust.type, p), p, () => live(ADJUSTMENTS[l.adjust!.type]!.label)))
     body.append(h('button', { class: 'btn sm', onclick: () => { toast('Use Adjust, Apply to the layer now, to bake an adjustment into pixels.') } }, 'About baking'))
   }
