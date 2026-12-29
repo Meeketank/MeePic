@@ -221,3 +221,18 @@ void defaultText; void wandSelect; void combineSel; void applyCrop; void clone; 
 // More shortcuts, same ones Photoshop users know. Applied by command id so the menus, palette and Keyboard shortcuts sheet all show them.
 const MORE_KEYS: Record<string, string> = { adj_invert: 'Ctrl+I', adj_levels: 'Ctrl+L', adj_curves: 'Ctrl+M', adj_hueSat: 'Ctrl+U', adj_colorBalance: 'Ctrl+B', adj_desaturate: 'Ctrl+Shift+U', autotone: 'Ctrl+Shift+L', autocontrast: 'Ctrl+Alt+Shift+L', newgroup: 'Ctrl+G', size: 'Ctrl+Alt+I', canvas: 'Ctrl+Alt+C', feather: 'Shift+F6', remove: 'Shift+F5', pasteimg: 'Ctrl+Shift+V', full: 'F11', keys: 'F1', viacopy: 'Ctrl+Alt+J', del: 'Ctrl+Alt+Delete', dupimg: 'Ctrl+Alt+D', layerpx: 'Ctrl+Alt+P', rot90: 'Ctrl+Alt+R', maskreveal: 'Ctrl+Alt+M', theme: 'Ctrl+Alt+T', sel2mask: 'Ctrl+Alt+K' }
 for (const c of cmds) if (!c.keys && MORE_KEYS[c.id]) c.keys = MORE_KEYS[c.id]
+
+// On-device cut-out. The model files live on MeeBG (one cached copy for both apps); nothing about the picture leaves this device.
+const BG_BASE = () => localStorage.getItem('meepic-bg-base') || 'https://meebg.meeket.in/imgly/'
+export async function removeBackgroundAI() {
+  const d = doc(), l = d.cur; if (!l || l.kind === 'group' || l.kind === 'adjust') { toast('Pick a picture layer first.'); return }
+  d.rasterize(l); const src = clone(d.own(l)); busy(true, 'Loading the cut-out model (first time only, about 45 MB)')
+  try {
+    const { removeBackground } = await import('@imgly/background-removal')
+    const blob: Blob = await new Promise((res) => src.toBlob((b) => res(b!), 'image/png'))
+    const out = await removeBackground(blob, { publicPath: BG_BASE(), model: 'isnet_quint8', device: 'cpu', progress: (k, c, t) => busy(true, k.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : 'Cutting out the subject') })
+    const bmp = await createImageBitmap(out), nc = mk(src.width, src.height), g = ctxOf(nc); g.drawImage(bmp, 0, 0, src.width, src.height)
+    l.canvas = nc; d.touch(l); commit('Remove background'); toast('Background removed. For hair and fine edges, MeeBG has stronger tools.')
+  } catch (e) { toast('The cut-out model could not load. Check your connection and try again.'); console.error(e) } finally { busy(false) }
+}
+add('Select', 'removebg', 'Remove background (on-device AI)', () => removeBackgroundAI())
