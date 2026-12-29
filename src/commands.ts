@@ -2,7 +2,7 @@
 import { app, commit, toast, invalidate, fit, zoomAt, fire, setDoc, opt } from './app'
 import { Doc, BLENDS, type Layer } from './doc'
 import { mk, ctxOf, clone, imgData, combineSel, selFeather, selGrow, selInvert, selSmooth, selBounds, newStyle, STYLE_DEFS, wandSelect, hex2rgb, defaultText, type Cnv, type LayerStyle } from './raster'
-import { applyAdjust, applyFilter, ADJUSTMENTS, FILTERS, parseCube, type Params, type Px } from './pixels'
+import { applyAdjust, applyFilter, scaleParams, ADJUSTMENTS, FILTERS, parseCube, type Params, type Px } from './pixels'
 import { resample, trimTransparent, inpaint, warpQuad } from './ops'
 import { target, selectSubject, beginTransform, setXf, applyTransform, applyCrop, GRADS, gradStops } from './tools'
 import { dialog, busy, nextFrame, pickFiles, confirmBox, download, type Field, h, sheet } from './ui-kit'
@@ -17,8 +17,6 @@ const doc = () => app.doc
 
 // ---------- applying pixel operations ----------
 export interface Scaler { scale: number }
-const SCALE_KEYS = new Set(['radius', 'distance', 'size', 'amplitude', 'wavelength', 'shift', 'detail', 'blur', 'scale', 'rings'])
-export function scaleParams(p: Params, k: number): Params { const o: Params = { ...p }; for (const key of Object.keys(o)) if (SCALE_KEYS.has(key) && typeof o[key] === 'number' && key !== 'rings') o[key] = o[key] * k; return o }
 /** Run a pixel function on a layer's canvas, restricted to the selection. */
 export async function runOnLayer(label: string, fn: (px: Px) => void) {
   const t = target(); if (!t || t.mask) { if (t?.mask) toast('Switch off mask editing first.'); return }
@@ -236,3 +234,11 @@ export async function removeBackgroundAI() {
   } catch (e) { toast('The cut-out model could not load. Check your connection and try again.'); console.error(e) } finally { busy(false) }
 }
 add('Select', 'removebg', 'Remove background (on-device AI)', () => removeBackgroundAI())
+
+export { scaleParams }
+
+// Smart filter: a filter that stays editable. It is an adjustment layer whose type is "f:<filter>", so masks, opacity, blend, history and saving all work.
+export function addFilterLayer(type: string) {
+  const def = FILTERS[type]!; const l = doc().addAdjust('f:' + type, def.def, def.label + ' (smart)'); l.x = 0; l.y = 0; commit('Add ' + def.label); fire('layers'); fire('props-focus'); return l
+}
+for (const [t, def] of Object.entries(FILTERS)) add('Smart filter', 'sf_' + t, def.group + ': ' + def.label, () => { addFilterLayer(t) })

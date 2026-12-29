@@ -477,3 +477,6 @@ export function applyFilter(img: Px, type: string, p: Params): void {
     }
   }
 }
+
+const SCALE_KEYS = new Set(['radius', 'distance', 'size', 'amplitude', 'wavelength', 'shift', 'detail', 'blur', 'scale', 'rings'])
+export function scaleParams(p: Params, k: number): Params { const o: Params = { ...p }; for (const key of Object.keys(o)) if (SCALE_KEYS.has(key) && typeof o[key] === 'number' && key !== 'rings') o[key] = o[key] * k; return o }

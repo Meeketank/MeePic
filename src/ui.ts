@@ -154,7 +154,7 @@ function actionsBox(): HTMLElement {
 
 // ---------- properties ----------
 function paramFields(type: string, p: Params): Field[] {
-  const def = ADJUSTMENTS[type]; if (!def) return []
+  const def = type.startsWith('f:') ? FILTERS[type.slice(2)] : ADJUSTMENTS[type]; if (!def) return []
   return Object.entries(def.def).filter(([k]) => k !== 'table' && k !== 'name' && k !== 'seed' && !(k === 'size' && type === 'lut')).map(([k, v]) => {
     const label = k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), r = def.ranges?.[k]
     if (r) return { key: k, label, type: 'range', min: r[0], max: r[1], step: r[2], def: v } as Field
@@ -181,7 +181,7 @@ function propsPanel(body: HTMLElement) {
   const live = (label: string) => { d.touch(l); invalidate(); commitSoon(label) }
   if (l.kind === 'adjust' && l.adjust) {
     const p = l.adjust.params; if (['levels', 'curves', 'exposure', 'brightnessContrast'].includes(l.adjust.type)) body.append(h('p', { class: 'note' }, 'Histogram of the whole picture'), histogram()); if (l.adjust.type === 'curves') body.append(curvesEditor(l)); else if (l.adjust.type === 'lut') body.append(h('p', { class: 'note' }, 'Colour lookup: ' + (p.name || 'no file') + '. Add a .cube file from the Adjust tab.'), fieldsEl([{ key: 'amount', label: 'Amount', type: 'range', min: 0, max: 100, step: 1, def: 100 }], p, () => live('Colour lookup')))
-    else body.append(fieldsEl(paramFields(l.adjust.type, p), p, () => live(ADJUSTMENTS[l.adjust!.type]!.label)))
+    else body.append(fieldsEl(paramFields(l.adjust.type, p), p, () => live(l.name)))
     body.append(h('button', { class: 'btn sm', onclick: () => { toast('Use Adjust, Apply to the layer now, to bake an adjustment into pixels.') } }, 'About baking'))
   }
   if (l.kind === 'text' && l.text) {

@@ -1,7 +1,7 @@
 // Opening and saving files: images, SVG, PSD (layers), the native .meepic file, and flat exports (PNG, JPEG, WebP, BMP, ICO, SVG, PDF, PSD).
 import { Doc, uid, type Layer, type Kind, type Blend } from './doc'
 import { mk, ctxOf, imgData, clone, type Cnv } from './raster'
-import { applyAdjust } from './pixels'
+import { applyAdjust, applyFilter } from './pixels'
 
 export const isTouch = () => matchMedia('(pointer: coarse)').matches
 export const maxSide = () => (isTouch() ? 3200 : 8000)
@@ -71,7 +71,7 @@ export function writePsd(d: Doc): Blob {
   const r16 = (n: number) => recs.push((n >> 8) & 255, n & 255)
   // PSD adjustment layers would need Photoshop's own records, so bake each visible one into the pixel layers beneath it.
   const orig = new Map<typeof pix[number], Cnv>()
-  d.layers.forEach((a, ia) => { if (a.kind !== 'adjust' || !a.visible || !a.adjust) return; for (const l of pix.filter((q) => d.layers.indexOf(q) < ia && (!a.parent || q.parent === a.parent))) { const src = orig.get(l) ?? l.canvas; if (!orig.has(l)) orig.set(l, src); const c = clone(l.canvas), g = ctxOf(c), im = g.getImageData(0, 0, c.width, c.height); applyAdjust(im, a.adjust.type, a.adjust.params); g.putImageData(im, 0, 0); l.canvas = c } })
+  d.layers.forEach((a, ia) => { if (a.kind !== 'adjust' || !a.visible || !a.adjust) return; for (const l of pix.filter((q) => d.layers.indexOf(q) < ia && (!a.parent || q.parent === a.parent))) { const src = orig.get(l) ?? l.canvas; if (!orig.has(l)) orig.set(l, src); const c = clone(l.canvas), g = ctxOf(c), im = g.getImageData(0, 0, c.width, c.height); (a.adjust.type.startsWith('f:') ? applyFilter(im, a.adjust.type.slice(2), a.adjust.params) : applyAdjust(im, a.adjust.type, a.adjust.params)); g.putImageData(im, 0, 0); l.canvas = c } })
   try {
   for (const l of pix) {
     const b = l.mask && l.maskOn ? maskedCanvas(l) : l.canvas, w = b.width, h = b.height, im = imgData(b).data, planes = [0, 1, 2, 3].map((c) => { const p = new Uint8Array(w * h + 2); p[0] = 0; p[1] = 0; for (let i = 0; i < w * h; i++) p[i + 2] = im[i * 4 + c]!; return p })

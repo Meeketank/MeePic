@@ -1,5 +1,5 @@
 // The document: layers, selection, history and the compositor.
-import { applyAdjust, hex2rgb, rgb2hsl, hsl2rgb, type Params } from './pixels'
+import { applyAdjust, applyFilter, scaleParams, hex2rgb, rgb2hsl, hsl2rgb, type Params } from './pixels'
 import { mk, ctxOf, clone, applyStyles, renderText, renderShape, defaultText, defaultShape, type Cnv, type TextSpec, type ShapeSpec, type LayerStyle } from './raster'
 
 export type Blend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity' | 'add' | 'linear-burn' | 'vivid-light' | 'linear-light' | 'pin-light' | 'hard-mix' | 'subtract' | 'divide' | 'darker-color' | 'lighter-color'
@@ -129,7 +129,7 @@ export class Doc {
     if (!l.adjust || l.opacity <= 0) return
     const w = target.width, h = target.height, im = g.getImageData(0, 0, w, h)
     const orig = (l.mask && l.maskOn) || l.opacity < 1 ? new Uint8ClampedArray(im.data) : null
-    applyAdjust(im, l.adjust.type, l.adjust.params)
+    if (l.adjust.type.startsWith('f:')) applyFilter(im, l.adjust.type.slice(2), scaleParams(l.adjust.params, s)); else applyAdjust(im, l.adjust.type, l.adjust.params)
     if (orig) {
       let mk2: Uint8ClampedArray | null = null
       if (l.mask && l.maskOn) { const m = mk(w, h), mg = ctxOf(m); mg.drawImage(l.mask, l.x * s, l.y * s, l.mask.width * s, l.mask.height * s); mk2 = mg.getImageData(0, 0, w, h).data }
