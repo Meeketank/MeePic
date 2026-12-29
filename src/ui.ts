@@ -47,7 +47,7 @@ export function buildOptbar() {
   bar.append(h('span', { class: 'otitle', html: icon(t.icon, 16) + '<b>' + t.label + '</b>' }))
   for (const o of t.opts) bar.append(optEl(t.id, o))
   if (t.hint) bar.append(h('span', { class: 'hintline' }, t.hint))
-  if (['crop', 'transform', 'pen', 'poly'].includes(t.id)) bar.append(h('span', { class: 'grow' }), h('button', { class: 'btn pri sm', onclick: () => t.enter?.() ?? (t.id === 'crop' && applyCrop()), html: icon('check', 16) + ' Apply' }), h('button', { class: 'btn sm', onclick: () => t.cancel?.(), html: icon('x', 16) + ' Cancel' }))
+  if (['crop', 'transform', 'pen', 'poly', 'perspective'].includes(t.id)) bar.append(h('span', { class: 'grow' }), h('button', { class: 'btn pri sm', onclick: () => t.enter?.() ?? (t.id === 'crop' && applyCrop()), html: icon('check', 16) + ' Apply' }), h('button', { class: 'btn sm', onclick: () => t.cancel?.(), html: icon('x', 16) + ' Cancel' }))
   if (t.id === 'transform') { bar.append(...xfBtns()) }
   if (app.doc?.sel && ['marquee', 'ellipse', 'lasso', 'poly', 'wand', 'quick'].includes(t.id)) bar.append(h('span', { class: 'grow' }), h('button', { class: 'btn sm', onclick: () => run('feather') }, 'Feather'), h('button', { class: 'btn sm', onclick: () => run('inv') }, 'Invert'), h('button', { class: 'btn sm', onclick: () => run('none') }, 'Deselect'))
   if (t.id === 'clone' || t.id === 'heal') bar.append(h('span', { class: 'grow' }), h('button', { class: 'btn sm', onclick: () => toast('Alt-click on desktop. On a phone, use the Source button, then tap the spot to copy from.'), }, 'How to set source'))

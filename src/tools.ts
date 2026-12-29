@@ -2,7 +2,7 @@
 import { app, opt, setOpt, commit, toast, invalidate, redraw, toScreen, zoomAt, fire, useColor, type Tool, type P, type OptDef } from './app'
 import { mk, ctxOf, clone, combineSel, wandSelect, selFeather, hex2rgb, type Cnv, type SelOp, type ShapeSpec, defaultText } from './raster'
 import { Stroke, Retouch, PRESETS, type Target, type BrushOpts, type RetouchOpts, type RetouchKind } from './brush'
-import { bake, drawGradient, floodFill, guessSubject, redEye, type GradKind, type Affine } from './ops'
+import { bake, warpQuad, drawGradient, floodFill, guessSubject, redEye, type GradKind, type Affine } from './ops'
 import type { Layer } from './doc'
 
 const reg = (t: Tool) => { app.tools.set(t.id, t); return t }
@@ -228,6 +228,25 @@ reg({ id: 'pen', label: 'Pen', key: 'P', group: 'Type', icon: 'pen', hint: 'Clic
   down(p) { if (p.dbl) return; if (pen.length > 2) { const [fx, fy] = toScreen(pen[0]![0], pen[0]![1]); if (Math.hypot(fx - p.sx, fy - p.sy) < 12) { if (opt<boolean>('pen', 'sel') || opt<boolean>('pen', 'closed')) { finishPen(); return } } } pen.push([p.x, p.y]); penH.push(null); penDrag = true; redraw() },
   move(p) { if (!penDrag || !pen.length) return; const a = pen[pen.length - 1]!; if (Math.hypot(p.x - a[0], p.y - a[1]) > 4 / app.zoom) { penH[penH.length - 1] = [p.x, p.y]; redraw() } }, up(p) { penDrag = false; if (p.dbl) finishPen() }, enter() { finishPen() }, cancel() { pen = []; penH = []; redraw() }, deactivate() { pen = []; penH = [] },
   overlay(g) { if (pen.length) { g.strokeStyle = app.fg; g.lineWidth = 2; g.beginPath(); flattenPen().forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy) }); g.stroke(); g.strokeStyle = '#38bdf8'; g.lineWidth = 1; pen.forEach(([x, y], i) => { const h = penH[i]; if (!h) return; const [sx, sy] = toScreen(x, y), [hx, hy] = toScreen(h[0], h[1]), [mx, my] = toScreen(2 * x - h[0], 2 * y - h[1]); g.beginPath(); g.moveTo(mx, my); g.lineTo(hx, hy); g.stroke(); g.fillStyle = '#38bdf8'; for (const [qx, qy] of [[hx, hy], [mx, my]]) { g.beginPath(); g.arc(qx!, qy!, 3, 0, 7); g.fill() } void sx; void sy }); g.strokeStyle = app.fg; g.fillStyle = '#fff'; for (const [x, y] of pen) { const [sx, sy] = toScreen(x, y); g.beginPath(); g.arc(sx, sy, 4, 0, 7); g.fill(); g.stroke() } } } })
+
+// Perspective: drag the four corners. Enter applies, Esc cancels. Uses the same mesh warp as the Perspective dialog.
+const pw = { l: null as Layer | null, src: null as Cnv | null, q: [] as [number, number][], k: 1, i: -1 }
+function pwBegin() {
+  const d = app.doc, l = d.cur; if (!l || l.kind === 'adjust' || l.kind === 'group') { toast('Pick a picture, text or shape layer first.'); return false }
+  d.rasterize(l); const c = d.own(l), k = Math.min(1, 900 / Math.max(c.width, c.height)); pw.l = l; pw.k = k; pw.src = k < 1 ? (() => { const t = mk(Math.round(c.width * k), Math.round(c.height * k)); ctxOf(t).drawImage(c, 0, 0, t.width, t.height); return t })() : clone(c)
+  pw.q = [[l.x, l.y], [l.x + c.width, l.y], [l.x + c.width, l.y + c.height], [l.x, l.y + c.height]]; return true
+}
+function pwPreview() { const l = pw.l!, q = pw.q.map(([x, y]) => [(x - l.x) * pw.k, (y - l.y) * pw.k] as [number, number]), r = warpQuad(pw.src!, q); app.override = { id: l.id, canvas: r.canvas, x: l.x + r.dx / pw.k, y: l.y + r.dy / pw.k, w: r.canvas.width / pw.k, h: r.canvas.height / pw.k }; invalidate() }
+function pwApply() {
+  const l = pw.l; if (!l) return; const c = app.doc.own(l), q = pw.q.map(([x, y]) => [x - l.x, y - l.y] as [number, number]), r = warpQuad(c, q)
+  app.override = undefined; l.canvas = r.canvas; l.x += r.dx; l.y += r.dy; if (l.mask) l.mask = null; app.doc.touch(l); pw.l = null; commit('Perspective'); app.tool = 'move'; fire('tool')
+}
+reg({ id: 'perspective', label: 'Perspective', key: 'E', group: 'Basic', icon: 'persp', hint: 'Drag a corner. Enter applies, Esc cancels.', opts: [],
+  activate() { if (!pwBegin()) app.tool = 'move' }, deactivate() { if (pw.l) { app.override = undefined; pw.l = null; invalidate() } },
+  down(p) { pw.i = -1; const tol = 20 / app.zoom * (p.touch ? 1.8 : 1); pw.q.forEach(([x, y], i) => { if (Math.hypot(x - p.x, y - p.y) < tol) pw.i = i }) },
+  move(p) { if (pw.i < 0 || !pw.l) return; pw.q[pw.i] = [p.x, p.y]; pwPreview(); redraw() }, up() { pw.i = -1 },
+  enter() { pwApply() }, cancel() { app.override = undefined; pw.l = null; app.tool = 'move'; fire('tool'); invalidate() },
+  overlay(g) { if (!pw.l) return; const pts = pw.q.map(([x, y]) => toScreen(x, y)); g.strokeStyle = '#38bdf8'; g.lineWidth = 1.5; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x!, y!) : g.moveTo(x!, y!)); g.closePath(); g.stroke(); g.fillStyle = '#fff'; for (const [x, y] of pts) { g.beginPath(); g.arc(x!, y!, 6, 0, 7); g.fill(); g.stroke() } } })
 
 // ---------- crop ----------
 export const crop = { r: null as { x: number; y: number; w: number; h: number } | null, mode: '' as string, start: null as any }

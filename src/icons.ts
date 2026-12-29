@@ -1,6 +1,7 @@
 // 24x24 stroke icons, drawn for MeePic. Each value is the inside of an <svg>.
 const I: Record<string, string> = {
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  persp: '<path d="M8 6h8l4 12H4z"/>',
   transform: '<rect x="6" y="6" width="12" height="12"/><circle cx="6" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/>',
   marquee: '<rect x="4" y="5" width="16" height="14" stroke-dasharray="3 2.4"/>',
   ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6.5" stroke-dasharray="3 2.4"/>',
